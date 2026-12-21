@@ -1,3 +1,4 @@
+import { transcribe } from './genie/dictation.js';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import cookieParser from 'cookie-parser';
 import { rateLimit } from 'express-rate-limit';
@@ -190,6 +191,29 @@ export function createApp(ctx: CommerceContext, config: ServerConfig, log: (msg:
   );
 
   const authed = requireUser(ctx, config);
+  app.post(
+    '/api/dictation',
+    browserGuard,
+    authed,
+    rateLimit({ windowMs: 60000, limit: 8 }),
+    (req: AuthedRequest, res, next) => {
+      if (req.authVia !== 'session' || req.headers['x-audio-consent'] !== 'yes') return res.sendStatus(403);
+      next();
+    },
+    express.raw({ type: 'application/octet-stream', limit: 480000, inflate: false }),
+    wrap(async (req, res) => {
+      res.set('Cache-Control', 'no-store');
+      if (!Buffer.isBuffer(req.body) || req.body.length < 8000 || req.body.length % 2) return res.sendStatus(400);
+      try {
+        const transcript = await transcribe(req.body, req.query.lang === 'hi-IN' ? 'hi-IN' : 'en-IN');
+        if (transcript) return res.json({ transcript });
+        return res.sendStatus(422);
+      } catch {
+        return res.sendStatus(503);
+      }
+    }),
+  );
+
   async function publicMe(userId: string) {
     const u = await loadUserContext(ctx.db, userId);
     return {

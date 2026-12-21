@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, type FormEvent } from 'react';
 import { GroupPanel, invitation, type Group } from './Group.js';
 import { UsersRound, Volume2, VolumeX, Sun, CloudRain } from 'lucide-react';
+import { recordDraft } from './dictation.js';
 import { createRoot } from 'react-dom/client';
 import {
   ArrowUp,
@@ -275,7 +276,11 @@ function App() {
   const [group, setGroup] = useState<Group>(null),
     [groupOpen, openGroup] = useState(!!invitation),
     [token, setToken] = useState(invitation);
-  const [meal, setMeal] = useState<{ label: string; meal: string; weather: { rain: boolean } | null }>();
+  const [meal, setMeal] = useState<{
+    label: string;
+    meal: string;
+    weather: { rain: boolean; forecast?: boolean } | null;
+  }>();
   const [lang, language] = useState('en-IN'),
     [speaking, voice] = useState(false),
     [offline, reconnect] = useState(false);
@@ -462,6 +467,30 @@ function App() {
       say('');
     }
   }
+  const [alternate, offerAlternate] = useState(false);
+  const [transcribing, transcribe] = useState(false);
+  function cloudDraft() {
+    if (
+      !window.confirm(
+        'Record up to 14 seconds and send the clip to Google Gemini for transcription? Twiggy does not save the audio. Review the text before sending.',
+      )
+    )
+      return;
+    silence();
+    warn('');
+    listen(true);
+    mic.current = recordDraft(
+      lang,
+      (draft, message) => {
+        mic.current = null;
+        listen(false);
+        transcribe(false);
+        if (message) warn(message);
+        if (draft) type((old) => (old + ' ' + draft).trim().slice(0, 600));
+      },
+      () => transcribe(true),
+    );
+  }
   function dictate() {
     if (listening) {
       mic.current?.stop();
@@ -469,35 +498,49 @@ function App() {
     }
     const Speech = (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition;
     if (!Speech) {
+      offerAlternate(true);
       warn('Voice input isn’t available here. Please type your request.');
       return;
     }
     const rec = (mic.current = new Speech());
-    const original = text;
+    let received = false,
+      failed = false;
+    warn('');
     silence();
     rec.lang = lang;
     rec.continuous = false;
     rec.onresult = (e: any) => {
-      if (rec === mic.current) type((original + ' ' + e.results[0][0].transcript).trim().slice(0, 600));
+      if (rec === mic.current) {
+        received = true;
+        const transcript = e.results[0][0].transcript;
+        type((old) => (old + ' ' + transcript).trim().slice(0, 600));
+      }
     };
     rec.onend = () => {
       if (mic.current === rec) {
+        if (!received && !failed) {
+          offerAlternate(true);
+          warn('No speech recognized. Try Gemini dictation or type instead.');
+        }
         mic.current = null;
         listen(false);
       }
     };
     rec.onerror = (e: any) => {
+      failed = true;
+      if (e.error !== 'aborted') offerAlternate(true);
       if (e.error !== 'aborted')
         warn(
           e.error === 'not-allowed'
             ? 'Microphone permission denied. Type instead or allow microphone access.'
-            : 'Microphone unavailable. You can type instead.',
+            : 'Speech recognition failed. Try Gemini dictation or type instead.',
         );
     };
     try {
       rec.start();
       listen(true);
     } catch {
+      offerAlternate(true);
       warn('Unable to record. Please type instead.');
     }
   }
@@ -655,8 +698,16 @@ function App() {
                     {meal.label} · See picks <ArrowUpRight />
                   </button>
                   {meal.weather && (
-                    <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">
-                      Open-Meteo
+                    <a
+                      href={
+                        meal.weather.forecast
+                          ? 'https://www.met.no/en/free-meteorological-data/Licensing-and-crediting'
+                          : 'https://open-meteo.com/'
+                      }
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {meal.weather.forecast ? 'MET Norway · CC BY 4.0' : 'Open-Meteo'}
                     </a>
                   )}
                 </div>
@@ -784,16 +835,22 @@ function App() {
               {speaking ? <Volume2 /> : <VolumeX />} {speaking ? 'Mute' : 'Read aloud'}
             </button>
             {speaking && <button onClick={silence}>Stop audio</button>}
+            {!listening && user && alternate && (
+              <button disabled={disabled} onClick={cloudDraft}>
+                Gemini dictation
+              </button>
+            )}
             {listening && (
               <>
                 <span role="status" className="listening">
-                  Listening
+                  {transcribing ? 'Transcribing…' : 'Listening'}
                 </span>
                 <button
                   onClick={() => {
                     const rec = mic.current;
                     mic.current = null;
                     rec?.abort();
+                    transcribe(false);
                     listen(false);
                   }}
                 >
@@ -818,7 +875,7 @@ function App() {
             />
             <button
               type="button"
-              disabled={disabled}
+              disabled={disabled || transcribing}
               title="Your browser may process audio online. Review before sending."
               aria-label={listening ? 'Stop listening' : 'Voice input'}
               onClick={dictate}

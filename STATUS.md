@@ -1,6 +1,6 @@
 # STATUS
 
-Last updated 2026-12-21. [Day 2 chat with Gemini](https://twiggy-genie-f7qw.onrender.com) is live on Render.
+Last updated 2026-12-21. [Day 3 chat with Gemini](https://twiggy-genie-f7qw.onrender.com) is live on Render.
 
 ## Completed
 
@@ -50,13 +50,13 @@ The Render service follows `main` for application deployments. Blueprint changes
 ## Day 3 on codex/day3
 
 - [Demo and evidence](docs/day3.md). Shared carts with member safety checks, host approval, invitation management, live updates and per-person subtotals. Voice input and output, Hinglish edits, contextual suggestions and mobile layouts.
-- Local checks passed with npm run typecheck, npm run build:web, npm test (106), npm run test:day3 (two Chromium browsers) and npm run eval:regression (82). Database migration 0002 applied locally. The remote MCP smoke passed 17 checks on Day 2 main.
+- Local checks passed with npm run typecheck, npm run build:web, npm test (108 after release fixes), npm run test:day3 (two Chromium browsers) and npm run eval:regression (82). Database migration 0002 applied locally. The pre-release remote MCP smoke passed 17 checks on Day 2 main.
 - npm run eval:genie passed 34/40 and the rules-only run passed 35/40. Both had zero detected violations. Case 8 timed out and passed separately.
 
 ## Remaining
 
 - Monitor provider usage and timeouts. Keep the local rules available during outages.
-- Verify physical microphone and speaker behavior in the intended HTTPS browser. Day 3 is separate from the public main deployment. Recheck both browser and remote MCP flows after release.
+- Verify physical microphone and speaker behavior in the intended HTTPS browser. PR #3 merged into main and deployed to Render. The first public two-browser checkout and Hinglish flow passed. The release follow-up adds explicitly authorized Gemini transcription and a second weather source after browser recognition and the current conditions provider proved unreliable.
 
 ## Day 1 decisions and evidence
 
