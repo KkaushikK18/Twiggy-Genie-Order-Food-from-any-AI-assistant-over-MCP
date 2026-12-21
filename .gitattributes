@@ -1,0 +1,3 @@
+# Keep the official source checksums stable on Linux and Windows.
+twiggy_genie_v1/*.json text eol=lf
+twiggy_genie_v1/*.csv text eol=crlf

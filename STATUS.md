@@ -36,7 +36,9 @@ Last updated: 2026-12-21 (end of Phase 0 + Day 1 backend).
 | `npm run eval:regression` | 82/82 direct-MCP scenarios passed, 0 skipped |
 | `DATASET_SOURCE=synthetic` / missing dir | fail with explicit errors (no fallback) |
 
-Not verified yet: MCP Inspector GUI session, Claude Desktop/Cursor, deployment over HTTPS, CI on GitHub.
+GitHub Actions passed on the deployment branch. Inspector CLI verified locally. GUI, Claude Desktop and Cursor were not tested.
+The Render service follows `codex/day1-readiness` for application deployments. Blueprint changes require manual sync.
+`npm audit` returned zero findings after a scoped esbuild override. Drizzle reported no schema changes.
 
 ## Remaining (next: Day 2)
 - Genie agent: LLM adapter, deterministic controller (pending actions, approval only on a new explicit turn), MCP client per user, clarifying questions, multi-turn edits, Hinglish.

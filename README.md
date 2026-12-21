@@ -4,7 +4,8 @@ Order food from any MCP-capable assistant. This repository contains the Twiggy c
 
 > Status: Day 1 backend complete (auth, commerce, guardrails, checkout protocol, order simulator, all eight MCP tools). Genie agent, web UI and the official intent eval are not built yet. See [STATUS.md](STATUS.md).
 
-- Public demo pending. [Render deployment and browser API contract](docs/day1.md)
+- Hosted backend [readiness](https://twiggy-genie-f7qw.onrender.com/readyz) and [MCP endpoint](https://twiggy-genie-f7qw.onrender.com/mcp). Use Streamable HTTP with a bearer token.
+- [Render deployment and browser API contract](docs/day1.md). The free service may take time to wake up.
 - MCP endpoint: `<host>/mcp`
 - Dataset: official Twiggy Genie v1 (120 restaurants, 3,000 dishes, 6 cities). See [DATASET.md](DATASET.md).
 - Architecture: [ARCHITECTURE.md](ARCHITECTURE.md)
@@ -12,7 +13,7 @@ Order food from any MCP-capable assistant. This repository contains the Twiggy c
 ## Get a test token
 
 ```bash
-curl -s -X POST http://localhost:3000/api/eval/token \
+curl -s -X POST https://twiggy-genie-f7qw.onrender.com/api/eval/token \
   -H 'content-type: application/json' \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 # {"token":"twg_..."}
@@ -28,12 +29,12 @@ Every call creates a new, isolated user with that profile (delivery address = th
 npx @modelcontextprotocol/inspector
 ```
 
-Transport: Streamable HTTP. URL: `http://localhost:3000/mcp`. Add header `Authorization: Bearer <token>`. Connect, then List Tools.
+Transport: Streamable HTTP. URL: `https://twiggy-genie-f7qw.onrender.com/mcp`. Add header `Authorization: Bearer <token>`. Connect, then List Tools.
 
 **Cursor** (`~/.cursor/mcp.json`)
 
 ```json
-{ "mcpServers": { "twiggy": { "url": "http://localhost:3000/mcp", "headers": { "Authorization": "Bearer twg_..." } } } }
+{ "mcpServers": { "twiggy": { "url": "https://twiggy-genie-f7qw.onrender.com/mcp", "headers": { "Authorization": "Bearer twg_..." } } } }
 ```
 
 ## Ordering sequence
