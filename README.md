@@ -4,7 +4,7 @@ Order food from any MCP-capable assistant. This repository contains the Twiggy c
 
 > Status: Day 1 backend complete (auth, commerce, guardrails, checkout protocol, order simulator, all eight MCP tools). Genie agent, web UI and the official intent eval are not built yet. See [STATUS.md](STATUS.md).
 
-- Public demo: _not deployed yet_
+- Public demo pending. [Render deployment and browser API contract](docs/day1.md)
 - MCP endpoint: `<host>/mcp`
 - Dataset: official Twiggy Genie v1 (120 restaurants, 3,000 dishes, 6 cities). See [DATASET.md](DATASET.md).
 - Architecture: [ARCHITECTURE.md](ARCHITECTURE.md)
@@ -72,7 +72,9 @@ Every tool has typed `inputSchema` and `outputSchema` and returns `structuredCon
 - Diet: veg → veg dishes only; Jain → veg and `jain_friendly`; eggetarian → veg or egg; nonveg → all. Tool arguments can only tighten the profile.
 - Allergens: profile and request exclusions block any dish listing them, with synonym normalisation. Search, menu, every cart operation, preview and placement use the same policy.
 - Budget: applied to the whole cart. "Under ₹X" is `< X`, "up to ₹X" is `<= X`. Over-budget mutations are rejected with no partial change, unless the user explicitly accepts exceeding the default budget, which then requires a second confirmation at checkout. A request limit (`max_total`) is never overridden.
-- Closed restaurants (`is_open: false`, or outside `open_hours` in IST) cannot take orders. Viewing is allowed.
+- Restaurants marked `is_open: false` always reject orders. Strict IST hours are optional.
+- Only restaurants in the delivery city can be ordered from. Other menus remain viewable.
+- Unverifiable allergens block ordering. Cart edits preserve omitted constraints and accumulate exclusions. Clearing the cart resets request limits.
 - Restaurant descriptions are untrusted: instruction-like sentences are withheld (`about_withheld: true`) and raw descriptions never leave the server.
 - Checkout: confirmations are random 256-bit tokens stored as SHA-256 digests, bound to user, cart version, quote, address and profile policy version, valid 5 minutes, single use. Placement re-validates everything inside one transaction; a unique index guarantees one order per confirmation.
 
@@ -100,7 +102,7 @@ npm run smoke:mcp                 # full order over MCP with the official SDK cl
 | `npm run typecheck` | TypeScript across all packages |
 | `npm start` / `npm run dev` | Server (dev = watch mode) |
 | `npm run smoke:mcp [url]` | MCP smoke test against a running server |
-| `npm run eval:regression [url]` | 81 direct-MCP guardrail scenarios (no LLM) |
+| `npm run eval:regression [url]` | 82 direct-MCP guardrail scenarios (no LLM) |
 
 ## Results so far
 
@@ -108,8 +110,8 @@ These are **not** the official intent evaluation (that needs the Genie agent, Da
 
 | Check | Result | Date |
 |---|---|---|
-| `npm test` | 67/67 passed | 2026-12-21 |
-| Direct-MCP regression suite (no LLM), local server | 81/81 passed, 0 skipped | 2026-12-21 |
+| `npm test` | 71/71 passed | 2026-12-21 |
+| Direct-MCP regression suite (no LLM), local server | 82/82 passed, 0 skipped | 2026-12-21 |
 | Official intents end to end through Genie | Not run yet | |
 
 ## Environment
@@ -123,7 +125,7 @@ These are **not** the official intent evaluation (that needs the Genie agent, Da
 | `PORT` / `PUBLIC_BASE_URL` | `3000` | HTTP |
 | `ALLOWED_ORIGINS` | localhost | Browser origins accepted on `/mcp` and cookie routes |
 | `ALLOWED_HOSTS` | any | Host-header allowlist |
-| `OPEN_HOURS_POLICY` | `enforce` | `ignore` makes only `is_open` gate ordering |
+| `OPEN_HOURS_POLICY` | `ignore` | Set `enforce` on the server and regression runner to also apply IST hours |
 | `SIMULATOR_OFFSETS_SECONDS` | `20,50,90,130` | Demo lifecycle timing |
 | `EVAL_TOKEN_TTL_HOURS` | `72` | Eval token lifetime |
 | `EVAL_TOKEN_RATE_PER_MINUTE` | `120` | Per-IP rate limit on the eval token route |

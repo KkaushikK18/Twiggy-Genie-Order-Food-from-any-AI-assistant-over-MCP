@@ -135,7 +135,7 @@ export function validateDataset(ds: CanonicalDataset, expected: ExpectedCounts =
   if (fishNoAllergen.length)
     warn(
       'UNTRACKED_ALLERGEN',
-      `${fishNoAllergen.length} fish dishes; the dataset has no "fish" allergen label, so fish allergies are screened by dish name`,
+      `${fishNoAllergen.length} fish dishes; the dataset has no "fish" allergen label, so fish allergies block unverifiable dishes`,
     );
   const spiceZero = ds.dishes.filter((d) => d.spiceLevel === 0).length;
   if (spiceZero) warn('SPICE_SCALE', `${spiceZero} dishes have spice_level 0 although the dataset README documents 1 to 5; 0 is treated as "not spicy"`);

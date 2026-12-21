@@ -171,7 +171,8 @@ export async function searchRestaurants(
     };
   }
   if (user.address && normaliseCity(user.address.city) !== city)
-    notes.push(`Searching ${city}, but your delivery address is in ${user.address.city}; delivery ETAs reflect that distance`);
+    return { results: [], total_restaurants: 0, next_cursor: null, ...base,
+      notes: ['Update your delivery address before searching another city.'] };
 
   const coords = userCoords(user);
   if (!coords) notes.push('No delivery coordinates on file, so ETAs cannot be computed');
@@ -309,7 +310,15 @@ export async function getMenu(ctx: CommerceContext, principal: Principal, input:
     .orderBy(dishes.id);
   const tokens = queryTokens(input.query);
   const maxPrice = input.max_price !== undefined ? rupeesToPaise(input.max_price) : undefined;
-  const evals = dRows.map((d) => evaluateDish(d, status, travel, policy));
+  const outsideCity = user.address && normaliseCity(user.address.city) !== r.city;
+  const evals = dRows.map((d) => {
+    const ev = evaluateDish(d, status, travel, policy);
+    if (outsideCity) {
+      ev.summary.eligible = false;
+      ev.summary.blocked_reasons.push('Restaurant is outside your delivery city');
+    }
+    return ev;
+  });
   const filtered = evals.filter((ev, i) => {
     const d = dRows[i];
     if (input.eligible_only && !ev.summary.eligible) return false;
