@@ -17,6 +17,7 @@ import type { CommerceContext, Principal } from './context.js';
 import { CommerceError } from './errors.js';
 import { travelInfo, type EtaInfo } from './eta.js';
 import { restaurantStatus, type RestaurantStatus } from './hours.js';
+import { sharedPolicy } from './shared.js';
 import { loadUserContext, type UserContext } from './identity.js';
 import { allExclusions, buildPolicy, checkDishSafety, stricterDiet, type EffectivePolicy } from './policy.js';
 
@@ -51,12 +52,7 @@ export interface DishEvaluation {
   eta: number | null;
 }
 
-export function evaluateDish(
-  d: DishRow,
-  status: RestaurantStatus,
-  travel: EtaInfo | null,
-  policy: EffectivePolicy,
-): DishEvaluation {
+export function evaluateDish(d: DishRow, status: RestaurantStatus, travel: EtaInfo | null, policy: EffectivePolicy): DishEvaluation {
   const safety = checkDishSafety(d, policy);
   const blocked = safety.blocks.map((b) => b.message);
   if (!d.isAvailable || d.delisted) blocked.push(`${d.name} is currently unavailable`);
@@ -95,7 +91,9 @@ export function appliedPolicy(p: EffectivePolicy, budgetPaise: number | null) {
 }
 
 const STOPWORDS = new Set(
-  'a an the some something me for please order get want i im i am to of with and or food dish dishes item items any from near nearby restaurant restaurants'.split(' '),
+  'a an the some something me for please order get want i im i am to of with and or food dish dishes item items any from near nearby restaurant restaurants'.split(
+    ' ',
+  ),
 );
 
 export function queryTokens(q: string | undefined): string[] {
@@ -149,8 +147,9 @@ export async function searchRestaurants(
   ctx: CommerceContext,
   principal: Principal,
   input: SearchRestaurantsInput,
+  db: DbOrTx = ctx.db,
 ): Promise<SearchRestaurantsOutput> {
-  const user = await loadUserContext(ctx.db, principal.userId);
+  const user = await sharedPolicy(db, await loadUserContext(db, principal.userId));
   const notes: string[] = [];
   let diet = stricterDiet(user.profile.diet, input.diet);
   if (input.veg_only) diet = stricterDiet(diet, 'veg');
@@ -171,18 +170,28 @@ export async function searchRestaurants(
     };
   }
   if (user.address && normaliseCity(user.address.city) !== city)
-    return { results: [], total_restaurants: 0, next_cursor: null, ...base,
-      notes: ['Update your delivery address before searching another city.'] };
+    return { results: [], total_restaurants: 0, next_cursor: null, ...base, notes: ['Update your delivery address before searching another city.'] };
 
   const coords = userCoords(user);
   if (!coords) notes.push('No delivery coordinates on file, so ETAs cannot be computed');
   const now = ctx.now();
-  const rRows = await ctx.db.select().from(restaurants).where(and(eq(restaurants.city, city), eq(restaurants.delisted, false)));
+  const rRows = await db
+    .select()
+    .from(restaurants)
+    .where(and(eq(restaurants.city, city), eq(restaurants.delisted, false)));
   const dRows = rRows.length
-    ? await ctx.db
+    ? await db
         .select()
         .from(dishes)
-        .where(and(inArray(dishes.restaurantId, rRows.map((r) => r.id)), eq(dishes.delisted, false)))
+        .where(
+          and(
+            inArray(
+              dishes.restaurantId,
+              rRows.map((r) => r.id),
+            ),
+            eq(dishes.delisted, false),
+          ),
+        )
     : [];
   const byRestaurant = new Map<string, DishRow[]>();
   for (const d of dRows) (byRestaurant.get(d.restaurantId) ?? byRestaurant.set(d.restaurantId, []).get(d.restaurantId)!).push(d);
@@ -297,7 +306,7 @@ export async function getRestaurantRow(db: DbOrTx, id: string): Promise<Restaura
 }
 
 export async function getMenu(ctx: CommerceContext, principal: Principal, input: GetMenuInput): Promise<GetMenuOutput> {
-  const user = await loadUserContext(ctx.db, principal.userId);
+  const user = await sharedPolicy(ctx.db, await loadUserContext(ctx.db, principal.userId));
   const r = await getRestaurantRow(ctx.db, input.restaurant_id);
   const diet = input.veg_only ? stricterDiet(user.profile.diet, 'veg') : user.profile.diet;
   const policy = buildPolicy(diet, user.profile.allergens, { allergens: input.exclude_allergens });
@@ -330,7 +339,8 @@ export async function getMenu(ctx: CommerceContext, principal: Principal, input:
   });
   const notes: string[] = [];
   if (!status.acceptingOrders && status.reason) notes.push(`${status.reason}. Dishes are shown for reference only.`);
-  if (user.address && normaliseCity(user.address.city) !== r.city) notes.push(`This restaurant is in ${r.city}; your delivery address is in ${user.address.city}`);
+  if (user.address && normaliseCity(user.address.city) !== r.city)
+    notes.push(`This restaurant is in ${r.city}; your delivery address is in ${user.address.city}`);
   return {
     restaurant: projectRestaurant(r, status, travel),
     dishes: filtered.map((e) => e.summary),

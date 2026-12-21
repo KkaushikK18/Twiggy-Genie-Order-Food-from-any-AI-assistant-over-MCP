@@ -103,4 +103,6 @@ Haversine distance between restaurant and the user's default address, travel = c
 - Search and delivery use the address city. Other menus are visible with every dish marked ineligible.
 - Untracked allergies block ordering because the catalogue cannot verify absence.
 - [Genie](docs/day2.md) uses one active thread per user. The confirmation secrets and push notifications live in one server process. Restarting safely requires a new preview.
-- Voice dictation depends on browser support. Voice output, shared carts and weather suggestions are pending.
+- [Day 3](docs/day3.md) uses the host’s active cart and per-user attributed lines. Group writes and checkout serialize on the cart row. Current participant profiles constrain search, menu, edits and checkout. A host lock is required for preview and placement. Guest personal carts remain independent.
+- Group invitations use a single expiring digest per cart. Cookie-authenticated requests exchange the fragment token for membership. Account-scoped events signal clients to refetch a membership-checked snapshot. Guests receive order status without the host’s address or checkout credentials.
+- Browser speech is optional. Context suggestions use the server’s IST clock and a cached city-centre forecast. The controller ranks eligible results from MCP after filtering.

@@ -9,3 +9,5 @@ export { computeCart, getOrCreateActiveCart, mutateCart, viewCart, type StoredCo
 export { maskAddress, placeOrder, previewOrder } from './checkout.js';
 export { advanceDueOrders, cancelOrder, CANCELLABLE, LIFECYCLE, listOrders, startSimulator, trackOrder } from './orders.js';
 export { digest, newSecret, shortId } from './crypto.js';
+
+export * from './groups.js';

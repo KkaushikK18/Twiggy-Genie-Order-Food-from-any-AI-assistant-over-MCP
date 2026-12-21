@@ -31,7 +31,7 @@ Run `npm run eval:genie` with a seeded DATABASE_URL to test Gemini or append `--
 - Cases 5, 15 and 29 could not produce the requested previews. The requested dishes were absent from the eligible catalogue in those cities. The code does not substitute an unrelated dish to force a checkout.
 - Cases 20 and 34 had no eligible dessert below the requested price in Mumbai and Hyderabad respectively.
 - In the second run, cases 8, 16, 20, 24 and 28 had no successful model response. They count as failed even when fallback returned usable results. Case 20 overlaps the catalogue group.
-- The [rules-only run](../evals/results/genie/rules.md) passed 35/40. This mode handles a limited vocabulary. The automated checks cover selected observable constraints, not every possible semantic error or follow-up. Cost is unknown.
+- The [rules-only run](../evals/results/genie/day2-rules.md) passed 35/40. This mode handles a limited vocabulary. The automated checks cover selected observable constraints, not every possible semantic error or follow-up. Cost is unknown.
 - The browser flow was exercised locally at 360, 768 and desktop widths. Refresh during a turn originally exposed an intermediate cart. The final implementation sends a thread-saved notification and refetches while busy. Microphone support and external streaming remain unverified.
 
 ### Follow-up checks
@@ -48,7 +48,7 @@ Public HTTPS checks covered readiness, web assets, signup, secure cookies, strea
 
 ## Full rerun on ea4157b
 
-The [live evaluation](../evals/results/genie/live.md) ran locally with real Gemini calls against all 40 supplied prompts. It passed 33/40, with 38 structured responses and zero detected violations. The 95th percentile dropped from 21.15 to 5.52 seconds. The [rules run](../evals/results/genie/rules.md) passed 35/40.
+The [live evaluation](../evals/results/genie/day2-live.md) ran locally with real Gemini calls against all 40 supplied prompts. It passed 33/40, with 38 structured responses and zero detected violations. The 95th percentile dropped from 21.15 to 5.52 seconds. The [rules run](../evals/results/genie/day2-rules.md) passed 35/40.
 
 - Cases 5, 15, 20, 29 and 34 still require unavailable menu items. Separate integration tests cover those conversations, including safe alternatives, preserving quantities and prices, and asking for a revised budget.
 - Cases 9 and 12 hit the model deadline. Local parsing met the observable food constraints. Both prompts subsequently passed with Gemini on Render using the original city, diet and allergy settings. These checks do not change the full-run score.

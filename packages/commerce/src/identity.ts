@@ -1,13 +1,6 @@
 import { hash, verify } from '@node-rs/argon2';
 import { and, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
-import {
-  CITY_CENTRES,
-  normaliseAllergens,
-  normaliseCity,
-  rupeesToPaise,
-  toStoredAllergens,
-  type Diet,
-} from '@twiggy/contracts';
+import { CITY_CENTRES, normaliseAllergens, normaliseCity, rupeesToPaise, toStoredAllergens, type Diet } from '@twiggy/contracts';
 import { addresses, apiTokens, carts, confirmations, profiles, sessions, users, type DbOrTx } from '@twiggy/db';
 import type { CommerceContext } from './context.js';
 import { digest, newSecret } from './crypto.js';
@@ -84,7 +77,10 @@ export async function verifySession(ctx: CommerceContext, token: string): Promis
 }
 
 export async function revokeSession(ctx: CommerceContext, token: string): Promise<void> {
-  await ctx.db.update(sessions).set({ revokedAt: ctx.now() }).where(eq(sessions.tokenDigest, digest(token)));
+  await ctx.db
+    .update(sessions)
+    .set({ revokedAt: ctx.now() })
+    .where(eq(sessions.tokenDigest, digest(token)));
 }
 
 // ---------------- MCP bearer tokens ----------------
@@ -181,8 +177,7 @@ export function normaliseProfileInput(input: ProfileInput): NormalisedProfile {
     throw new CommerceError('VALIDATION_ERROR', 'budget must be a positive number of rupees');
   const city = normaliseCity(input.city);
   const hasCoords = typeof input.lat === 'number' && typeof input.lng === 'number';
-  if (hasCoords && (Math.abs(input.lat!) > 90 || Math.abs(input.lng!) > 180))
-    throw new CommerceError('VALIDATION_ERROR', 'lat/lng out of range');
+  if (hasCoords && (Math.abs(input.lat!) > 90 || Math.abs(input.lng!) > 180)) throw new CommerceError('VALIDATION_ERROR', 'lat/lng out of range');
   const centre = city ? CITY_CENTRES[city] : null;
   return {
     diet,
@@ -222,8 +217,7 @@ export async function signUp(
 ): Promise<{ userId: string }> {
   const email = input.email.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) throw new CommerceError('VALIDATION_ERROR', 'Invalid email');
-  if (input.password.length < 8 || input.password.length > 200)
-    throw new CommerceError('VALIDATION_ERROR', 'Password must be 8 to 200 characters');
+  if (input.password.length < 8 || input.password.length > 200) throw new CommerceError('VALIDATION_ERROR', 'Password must be 8 to 200 characters');
   const p = normaliseProfileInput(input);
   const passwordHash = await hashPassword(input.password);
   try {
@@ -268,12 +262,10 @@ export async function createEvalUserWithToken(
   });
 }
 
-export async function updateProfile(
-  ctx: CommerceContext,
-  userId: string,
-  patch: Partial<ProfileInput> & { name?: string },
-): Promise<UserContext> {
+import { invalidateGroup } from './shared.js';
+export async function updateProfile(ctx: CommerceContext, userId: string, patch: Partial<ProfileInput> & { name?: string }): Promise<UserContext> {
   await ctx.db.transaction(async (tx) => {
+    await invalidateGroup(tx, userId);
     const current = await loadUserContext(tx, userId);
     const merged = normaliseProfileInput({
       diet: patch.diet ?? current.profile.diet,
@@ -294,7 +286,11 @@ export async function updateProfile(
         updatedAt: ctx.now(),
       })
       .where(eq(profiles.userId, userId));
-    if (patch.name) await tx.update(users).set({ name: patch.name.slice(0, 100) }).where(eq(users.id, userId));
+    if (patch.name)
+      await tx
+        .update(users)
+        .set({ name: patch.name.slice(0, 100) })
+        .where(eq(users.id, userId));
     if (patch.city || patch.addressLine || patch.lat !== undefined) {
       await tx.update(addresses).set({ isDefault: false }).where(eq(addresses.userId, userId));
       await tx.insert(addresses).values({

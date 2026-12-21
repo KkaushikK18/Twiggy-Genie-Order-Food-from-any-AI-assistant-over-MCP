@@ -47,10 +47,16 @@ The Render service follows `main` for application deployments. Blueprint changes
 - 92 test cases, 17 smoke checks, production web build and TypeScript. See [Day 2 notes](docs/day2.md).
 - Official single-turn evaluations completed. Gemini 33/40, rules-only 35/40. Provider timeouts and impossible matches remain.
 
+## Day 3 on codex/day3
+
+- [Demo and evidence](docs/day3.md). Shared carts with member safety checks, host approval, invitation management, live updates and per-person subtotals. Voice input and output, Hinglish edits, contextual suggestions and mobile layouts.
+- Local checks passed with npm run typecheck, npm run build:web, npm test (106), npm run test:day3 (two Chromium browsers) and npm run eval:regression (82). Database migration 0002 applied locally. The remote MCP smoke passed 17 checks on Day 2 main.
+- npm run eval:genie passed 34/40 and the rules-only run passed 35/40. Both had zero detected violations. Case 8 timed out and passed separately.
+
 ## Remaining
 
 - Monitor provider usage and timeouts. Keep the local rules available during outages.
-- Improve model availability and alternative suggestions. Add group ordering, voice output and contextual recommendations. Verify browser speech support, prepare demo and rehearse.
+- Verify physical microphone and speaker behavior in the intended HTTPS browser. Day 3 is separate from the public main deployment. Recheck both browser and remote MCP flows after release.
 
 ## Day 1 decisions and evidence
 

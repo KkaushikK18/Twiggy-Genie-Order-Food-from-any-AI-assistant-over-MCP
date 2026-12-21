@@ -1,5 +1,6 @@
 import type { AddToCartInput, CartView, Exchange, Offer, Review, Turn } from '@twiggy/contracts';
 import { interpret, normalized, positive, type Intent } from './language.js';
+import { describe, preferred } from './context.js';
 import { Tools, Denied, type Emit } from './tools.js';
 type Limits = NonNullable<AddToCartInput['constraints']>;
 export type State = {
@@ -53,6 +54,7 @@ export async function respond(
   save: (x: Secret) => void,
   orders: Receipt[],
   usual?: Usual,
+  context?: ReturnType<typeof describe>,
 ) {
   const t = normalized(input.text);
   const review = s.review,
@@ -177,7 +179,13 @@ export async function respond(
     emit('cart.updated', c);
     if (!c.items.length) return 'Your cart is now empty.';
     if (c.blocking_issues.length) return c.blocking_issues[0].message;
-    return preview(c, prefix);
+    try {
+      return await preview(c, prefix);
+    } catch (e) {
+      if (e instanceof Denied && e.issue.message === 'Lock the group cart before review.')
+        return prefix + 'Group cart updated. The host can lock the group when everyone is ready.';
+      throw e;
+    }
   }
   if (t === 'allow over budget')
     return override && !changed
@@ -194,28 +202,38 @@ export async function respond(
   const reference = t.match(/^(?:add |the |add the )?(first|second|third|fourth)(?: one)?$/);
   const selection = reference ? ordinals.indexOf(reference[1]) + 1 : 0;
   // A price reply changes only the pending search. It never authorizes a purchase.
-  const priceReply = !changed && question?.budget &&
+  const priceReply =
+    !changed &&
+    question?.budget &&
     t.match(/^(?:(under|below|up to|within|max)\s*)?(?:₹|rs\.?)?\s*(\d{1,6}(?:\.\d{1,2})?)(?: rupees)?$/);
-  const revised = priceReply && Number(priceReply[2]) > 0
-    ? { ...question, action: 'browse' as const, budget: Number(priceReply[2]),
-        exclusive: /^(under|below)$/.test(priceReply[1] ?? '') }
-    : undefined;
-  let i: Intent = revised ?? (alternative
-    ? question!
-    : selection
-      ? { action: 'add', index: selection }
-      : await interpret(
-          input.text,
-          {
-            options: s.offers?.map((d) => d.name),
-            cart: cart.items.map((l) => ({
-              name: l.name,
-              quantity: l.quantity,
-            })),
-            question: question?.action,
-          },
-          emit,
-        ));
+  const revised =
+    priceReply && Number(priceReply[2]) > 0
+      ? {
+          ...question,
+          action: 'browse' as const,
+          budget: Number(priceReply[2]),
+          exclusive: /^(under|below)$/.test(priceReply[1] ?? ''),
+        }
+      : undefined;
+  let i: Intent = context
+    ? { action: 'browse' }
+    : (revised ??
+      (alternative
+        ? question!
+        : selection
+          ? { action: 'add', index: selection }
+          : await interpret(
+              input.text,
+              {
+                options: s.offers?.map((d) => d.name),
+                cart: cart.items.map((l) => ({
+                  name: l.name,
+                  quantity: l.quantity,
+                })),
+                question: question?.action,
+              },
+              emit,
+            )));
   if (i.action === 'reject') return 'Okay, no order placed. Your cart is unchanged.';
   if (
     question &&
@@ -412,7 +430,19 @@ export async function respond(
     return { result, ranked, affordable };
   }
   const { result, ranked, affordable } = await search(i.query || undefined);
-  const options = (affordable.length ? affordable : ranked).slice(0, 3);
+  const pool = affordable.length ? affordable : ranked;
+  let reason = '';
+  if (context && affordable.length) {
+    const key = [context.match, context.meal].find((k) => pool.some((d) => preferred(d.name, k)));
+    if (key) {
+      pool.sort((a, b) => Number(preferred(b.name, key)) - Number(preferred(a.name, key)));
+      reason =
+        context.label +
+        ' · ' +
+        (key === context.meal ? 'I put ' + key.toLowerCase() + ' picks first. ' : 'I put ' + key + ' first. ');
+    }
+  }
+  const options = pool.slice(0, 3);
   delete s.offers;
   delete s.limits;
   delete s.search;
@@ -511,6 +541,7 @@ export async function respond(
   s.portion = qty;
   s.limits = constraints;
   return (
+    reason +
     (i.hinglish ? 'Yeh options mile. Kaunsa chahiye?' : 'Here are my top picks. Which one would you like?') +
     (qty > 1 ? ' Prices are per portion for ' + qty + ' servings.' : '')
   );

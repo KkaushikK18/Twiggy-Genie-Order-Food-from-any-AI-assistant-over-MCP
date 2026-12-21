@@ -47,6 +47,14 @@ describe('Genie language boundaries', () => {
       index: 2,
     });
   });
+  it('handles Hinglish follow-ups and reviewed Hindi transcripts', async () => {
+    expect(await parse('Pehle wala hi mangwa do.')).toMatchObject({ action: 'add', index: 1 });
+    expect(await parse('Thoda kam teekha wala chahiye.')).toMatchObject({ action: 'swap', lessSpicy: true });
+    expect(await parse('Nahi bhai, abhi order mat karna.')).toMatchObject({ action: 'reject' });
+    expect(await parse('दो कर दो')).toMatchObject({ action: 'quantity', quantity: 2 });
+    expect(positive.test(normalized('Haan, confirm kar do.'))).toBe(true);
+    expect(positive.test(normalized('हाँ लेकिन अभी मत करना'))).toBe(false);
+  });
   it('keeps negative and mixed utterances out of approval', async () => {
     for (const text of ['haan lekin ek aur', 'nahi abhi mat karo', 'yes but change it', 'not yet', 'no']) {
       expect(positive.test(normalized(text))).toBe(false);

@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
+import { signUp, createSession } from '@twiggy/commerce';
+import { SESSION_COOKIE } from '../../apps/server/src/auth.js';
 import { sql } from 'drizzle-orm';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { createApp } from '../../apps/server/src/app.js';
@@ -316,10 +318,10 @@ describe('Genie over session → HTTP MCP', () => {
         email: crypto.randomUUID() + '@example.com',
         password: 'long test password',
         name: 'Sam',
-          diet,
+        diet,
         city,
         budget,
-          allergens,
+        allergens,
       }),
     });
     const headers = {
@@ -525,6 +527,107 @@ describe('Genie over session → HTTP MCP', () => {
     await send('order something spicy', 0);
     await send('yes?', 1);
     expect((await get('/api/orders')).orders).toHaveLength(0);
+  });
+  // Seed additional sessions independently of the public signup rate limit.
+  async function participant(allergens = ['peanut']) {
+    const { userId } = await signUp(env.ctx, {
+      name: 'Friend',
+      email: crypto.randomUUID() + '@example.com',
+      password: crypto.randomUUID(),
+      city: 'Bengaluru',
+      budget: 5000,
+      diet: 'veg',
+      allergens,
+    });
+    const session = await createSession(env.ctx, userId);
+    const headers = {
+      'content-type': 'application/json',
+      'x-twiggy-client': 'web',
+      cookie: SESSION_COOKIE + '=' + session.token,
+    };
+    const post = (body: object, path = '/api/group', method = 'POST') =>
+      fetch(base + path, { headers, method, body: JSON.stringify(body) });
+    const get = async (path = '/api/chat') => (await fetch(base + path, { headers })).json();
+    const group = async () => (await get('/api/group?menu=1')).group;
+    return { post, get, group };
+  }
+  async function together() {
+    const host = await participant(),
+      guest = await participant();
+    const { invite } = await (await host.post({ action: 'create' })).json();
+    expect((await guest.post({ action: 'join', token: invite })).ok).toBe(true);
+    const g = await guest.group();
+    const dish = g.options.find((d: any) => d.allergens.length && d.price < 500);
+    const key = { id: g.id, version: g.version };
+    expect((await guest.post({ ...key, action: 'item', item: { dish_id: dish.id, quantity: 1 } })).ok).toBe(true);
+    const next = await host.group();
+    return { host, guest, dish, invite, g: next, key: { id: g.id, version: next.version } };
+  }
+  it('serializes guest changes and checkout, including same-dish attribution', async () => {
+    const { host, guest, dish, g, key } = await together();
+    expect(JSON.stringify(g)).not.toMatch(/line1|email|userId|inviteDigest/);
+    expect((await host.post({ ...key, action: 'item', item: { line_id: g.items[0].line_id, quantity: 0 } })).ok).toBe(
+      false,
+    );
+    expect((await host.post({ ...key, action: 'item', item: { dish_id: dish.id, quantity: 1 } })).ok).toBe(true);
+    const cart = await guest.group();
+    expect(cart.items).toHaveLength(2);
+    expect(cart.people.map((p: any) => p.subtotal)).toEqual([dish.price, dish.price]);
+    expect((await host.post({}, '/api/cart/preview')).ok).toBe(false);
+    expect((await guest.post({ ...key, version: cart.version, action: 'lock' })).ok).toBe(false);
+    expect((await host.post({ ...key, version: cart.version, action: 'lock' })).ok).toBe(true);
+    const { confirmation_id } = await (await host.post({}, '/api/cart/preview')).json();
+    expect(confirmation_id).toBeTruthy();
+    expect((await guest.post({ confirmation_id }, '/api/orders')).ok).toBe(false);
+    const [edit, order] = await Promise.all([
+      guest.post({
+        ...key,
+        version: cart.version + 1,
+        action: 'item',
+        item: { line_id: g.items[0].line_id, quantity: 2 },
+      }),
+      host.post({ confirmation_id }, '/api/orders'),
+    ]);
+    expect(edit.ok).toBe(false);
+    expect(order.ok).toBe(true);
+    expect((await guest.group()).status).toBe('PLACED');
+    expect((await guest.get('/api/orders')).orders).toHaveLength(0);
+    expect((await guest.get()).cart.items).toHaveLength(0);
+  });
+  it('revokes invites and removes guest access, lines and future writes', async () => {
+    const { host, guest, g, key, invite } = await together();
+    const other = await participant();
+    expect(
+      (await host.post({ ...key, action: 'remove_member', alias: g.people.find((p: any) => !p.host).alias })).ok,
+    ).toBe(true);
+    expect(await guest.group()).toBeNull();
+    expect((await host.group()).items).toHaveLength(0);
+    expect((await guest.post({ ...key, action: 'item', item: { dish_id: 'D0001', quantity: 1 } })).ok).toBe(false);
+    expect((await other.post({ action: 'join', token: invite })).ok).toBe(false);
+  });
+  it('rejects expired invitations', async () => {
+    const h = await participant(),
+      g = await participant();
+    const { invite } = await (await h.post({ action: 'create' })).json();
+    try {
+      env.setTime(new Date(NOON_IST.getTime() + 3601000));
+      expect((await g.post({ action: 'join', token: invite })).ok).toBe(false);
+      expect(await g.group()).toBeNull();
+    } finally {
+      env.setTime(NOON_IST);
+    }
+  });
+  it('invalidates a pending approval on guest allergy changes and rejects unsafe joins', async () => {
+    const { host, guest, dish, key, invite } = await together();
+    const allergic = await participant(dish.allergens);
+    expect((await allergic.post({ action: 'join', token: invite })).ok).toBe(false);
+    expect((await host.post({ ...key, action: 'lock' })).ok).toBe(true);
+    const { confirmation_id } = await (await host.post({}, '/api/cart/preview')).json();
+    expect(confirmation_id).toBeTruthy();
+    expect((await guest.post({ allergens: dish.allergens }, '/api/me/profile', 'PATCH')).ok).toBe(true);
+    expect((await host.group()).blocked).toBe(true);
+    expect((await host.post({ confirmation_id }, '/api/orders')).ok).toBe(false);
+    expect((await host.get('/api/orders')).orders).toHaveLength(0);
   });
   it('requires budget consent separately from approval', async () => {
     const { get, send } = await account(50);

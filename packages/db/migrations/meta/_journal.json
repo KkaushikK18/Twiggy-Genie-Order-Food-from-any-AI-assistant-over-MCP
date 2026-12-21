@@ -15,6 +15,13 @@
       "when": 1797838437146,
       "tag": "0001_sudden_zodiak",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797849541963,
+      "tag": "0002_condemned_manta",
+      "breakpoints": true
     }
   ]
 }

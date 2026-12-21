@@ -4,7 +4,15 @@ import type { Express, RequestHandler } from 'express';
 import { rateLimit } from 'express-rate-limit';
 
 import { apiTokens, profiles, genieThreads as threads } from '@twiggy/db';
-import { createApiToken, listOrders, verifySession, viewCart, type CommerceContext } from '@twiggy/commerce';
+import { mealContext } from './context.js';
+import {
+  loadUserContext,
+  createApiToken,
+  listOrders,
+  verifySession,
+  viewCart,
+  type CommerceContext,
+} from '@twiggy/commerce';
 import { ChatTurn, type Exchange, type Snapshot } from '@twiggy/contracts';
 import { SESSION_COOKIE, type AuthedRequest } from '../auth.js';
 import { respond, type Secret, type State, type Usual } from './controller.js';
@@ -12,6 +20,12 @@ import { Tools, Denied, type Emit } from './tools.js';
 
 export function installGenie(app: Express, ctx: CommerceContext, auth: RequestHandler) {
   const db = ctx.db;
+  const contextFor = async (id: string) =>
+    mealContext((await loadUserContext(ctx.db, id)).address?.city ?? '', ctx.now());
+  app.get('/api/context', auth, async (req: AuthedRequest, res) => {
+    if (req.authVia !== 'session') return res.sendStatus(403);
+    res.set('Cache-Control', 'no-store').json(await contextFor(req.userId!));
+  });
   const secrets = new Map<string, Secret>();
   const key = (id: string) => eq(threads.userId, id);
   async function read(id: string) {
@@ -139,6 +153,9 @@ export function installGenie(app: Express, ctx: CommerceContext, auth: RequestHa
           },
           await listOrders(ctx, { userId }),
           await usual(userId),
+          /^(?:what should i eat now|suggest something for now|abhi kya khau)[?.!]?$/i.test(input.text.trim())
+            ? await contextFor(userId)
+            : undefined,
         );
       } catch (e) {
         delete state.review;
