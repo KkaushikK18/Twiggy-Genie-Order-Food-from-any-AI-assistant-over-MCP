@@ -46,7 +46,8 @@ async function gemini(text: string, context: object, emit: Emit, retry = true): 
       {
         method: 'POST',
         redirect: 'error',
-        signal: AbortSignal.timeout(10500),
+        // Cap the two inference attempts at seven seconds in total.
+        signal: AbortSignal.timeout(retry ? 4000 : 3000),
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: prompt }] },

@@ -34,6 +34,12 @@ Run `npm run eval:genie` with a seeded DATABASE_URL to test Gemini or append `--
 - The [rules-only run](../evals/results/genie/rules.md) passed 35/40. This mode handles a limited vocabulary. The automated checks cover selected observable constraints, not every possible semantic error or follow-up. Cost is unknown.
 - The browser flow was exercised locally at 360, 768 and desktop widths. Refresh during a turn originally exposed an intermediate cart. The final implementation sends a thread-saved notification and refetches while busy. Microphone support and external streaming remain unverified.
 
+### Follow-up checks
+
+Gemini now has a four-second deadline and one three-second retry for transient failures. The [targeted live recheck](../evals/results/genie/timeout-recheck.md) covered only the five previous timeouts. Cases 16, 24 and 28 passed, case 8 timed out and case 20 had no eligible result. The longest turn took 7.48 seconds. This sample does not replace the full evaluation.
+
+Genie checks availability before offering other dishes at a stated price. For example, the Hyderabad catalogue starts at ₹184, so a ₹150 ceiling prompts a budget question. Accepting a suggested alternative opens a list and leaves the cart unchanged.
+
 ## Hosting
 
 The public Render service still follows the Day 1 branch. Before switching branches, configure the web build from render.yaml, provide GEMINI_API_KEY through host secrets, and set a provider quota. Application rate limits are per account and IP. Apply the new migration before serving traffic. Verify HTTPS, origin and cookie settings, SSE and the authenticated approval flow after deployment. Do not copy a local .env into the web bundle.

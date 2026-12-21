@@ -17,8 +17,18 @@ export type State = {
   cartId?: string;
   version?: number;
 };
-export type Secret = { id: string; extra?: string; revision: number; expires: number };
-export type Usual = { dish: string; restaurant: string; name: string; count: number };
+export type Secret = {
+  id: string;
+  extra?: string;
+  revision: number;
+  expires: number;
+};
+export type Usual = {
+  dish: string;
+  restaurant: string;
+  name: string;
+  count: number;
+};
 export type Receipt = { order_id: string; status: string };
 const ordinals = ['first', 'second', 'third', 'fourth'];
 const money = (n: number) => '₹' + Number(n.toFixed(2));
@@ -79,7 +89,11 @@ export async function respond(
       extra_confirmation_token: secret.extra,
     });
     if (placed.status === 'EXTRA_CONFIRMATION_REQUIRED') {
-      s.review = { ...review, second: true, expires_at: placed.extra_confirmation_expires_at! };
+      s.review = {
+        ...review,
+        second: true,
+        expires_at: placed.extra_confirmation_expires_at!,
+      };
       save({
         ...secret,
         revision: input.revision + 1,
@@ -101,7 +115,11 @@ export async function respond(
     delete s.offers;
     delete s.limits;
     delete s.search;
-    emit('order.created', { order_id: placed.order_id, total: placed.total, status: placed.status });
+    emit('order.created', {
+      order_id: placed.order_id,
+      total: placed.total,
+      status: placed.status,
+    });
     return (
       'Order placed at ' +
       review.restaurant.name +
@@ -118,14 +136,22 @@ export async function respond(
       expected_version: c.version,
     });
     s.review = { ...data, second: false };
-    save({ id: confirmation_id, revision: input.revision + 1, expires: Date.parse(data.expires_at) });
+    save({
+      id: confirmation_id,
+      revision: input.revision + 1,
+      expires: Date.parse(data.expires_at),
+    });
     emit('preview.ready', s.review);
     return prefix + 'Review your cart. Place this order for ' + money(data.total) + '?';
   }
   async function edit(args: AddToCartInput, prefix = '') {
     let updated;
     try {
-      updated = await tools.call('add_to_cart', { ...args, expected_version: cart.version, request_id: input.id });
+      updated = await tools.call('add_to_cart', {
+        ...args,
+        expected_version: cart.version,
+        request_id: input.id,
+      });
     } catch (e) {
       if (
         e instanceof Denied &&
@@ -175,7 +201,10 @@ export async function respond(
           input.text,
           {
             options: s.offers?.map((d) => d.name),
-            cart: cart.items.map((l) => ({ name: l.name, quantity: l.quantity })),
+            cart: cart.items.map((l) => ({
+              name: l.name,
+              quantity: l.quantity,
+            })),
             question: question?.action,
           },
           emit,
@@ -261,7 +290,12 @@ export async function respond(
         s.question = i;
         return 'How many would you like? Say “make it two”, for example.';
       }
-      return edit({ operation: 'set_quantity', line_id: line.line_id, quantity: i.quantity, constraints });
+      return edit({
+        operation: 'set_quantity',
+        line_id: line.line_id,
+        quantity: i.quantity,
+        constraints,
+      });
     }
     const lower = /less spicy|milder|kam teekha/.test(t) || i.lessSpicy;
     if (lower && line.spice_level === 0) return 'This dish is already at the lowest spice level. Keep it?';
@@ -291,13 +325,21 @@ export async function respond(
       .sort((a, b) => b.rating - a.rating)[0];
     if (!other) return 'No eligible swap at this restaurant. Your cart is unchanged. Try another dish?';
     return edit(
-      { operation: 'replace', line_id: line.line_id, dish_id: other.dish_id, constraints },
+      {
+        operation: 'replace',
+        line_id: line.line_id,
+        dish_id: other.dish_id,
+        constraints,
+      },
       'Swapped ' + line.name + ' for ' + other.name + '. ',
     );
   }
   if (i.action === 'repeat') {
     if (!usual) return 'I need two matching delivered orders to suggest a usual. What sounds good?';
-    const menu = await tools.call('get_menu', { restaurant_id: usual.restaurant, eligible_only: true });
+    const menu = await tools.call('get_menu', {
+      restaurant_id: usual.restaurant,
+      eligible_only: true,
+    });
     const item = menu.dishes.find((d) => d.dish_id === usual.dish);
     if (!item) return 'Your usual is currently unavailable or conflicts with your profile. Try another dish?';
     return edit({ dish_id: item.dish_id });
@@ -311,84 +353,144 @@ export async function respond(
       (i.maxSpice !== undefined && chosen.spice_level > i.maxSpice)
     )
       return 'That option does not match the requested spice level. Would you like different options?';
-    return edit({ dish_id: chosen.dish_id, quantity: i.quantity ?? s.portion ?? 1, constraints });
+    return edit({
+      dish_id: chosen.dish_id,
+      quantity: i.quantity ?? s.portion ?? 1,
+      constraints,
+    });
   }
   const qty = i.quantity ?? 1;
-  const result = await tools.call('search_restaurants', {
-    query: i.query || undefined,
-    diet: i.diet ?? cart.constraints.diet ?? undefined,
-    exclude_allergens: [...new Set([...cart.constraints.exclude_allergens, ...(i.exclusions ?? [])])],
-    min_spice: i.minSpice,
-    max_spice: i.maxSpice,
-    max_price: i.budget,
-    max_price_exclusive: i.exclusive,
-    max_eta_minutes: i.eta,
-    limit: 20,
-    dishes_per_restaurant: 25,
-  });
-  const ranked = result.results
-    .flatMap((r) => r.matching_dishes.map((d) => ({ ...d, restaurant: r.name })))
-    .filter((d) => {
-      if (cart.restaurant && cart.restaurant.restaurant_id !== d.restaurant_id) return false;
-      // A cuisine or restaurant can match a search token even when the dish doesn't.
-      const named = i.query
-        ?.toLowerCase()
-        .match(
-          /\b(?:chicken|biryani|biryanis|paneer|prawn|egg|rice|dosa|idli|pizza|burger|lassi|samosa|paratha|noodles|thali|naan|dal|roll|wrap|pasta|curry)\b/g,
-        );
-      if (named?.some((word) => !d.name.toLowerCase().includes(word.replace(/s$/, '')))) return false;
-      if (cart.constraints.max_eta_minutes && Number(d.eta_minutes) > cart.constraints.max_eta_minutes) return false;
-      const total = cart.total + qty * d.price;
-      if (
-        cart.constraints.max_total !== null &&
-        (cart.constraints.max_total_exclusive
-          ? total >= cart.constraints.max_total
-          : total > cart.constraints.max_total)
-      )
-        return false;
-      return !i.budget || (i.exclusive ? total < i.budget : total <= i.budget);
-    })
-    .sort((a, b) => b.rating - a.rating || Number(a.eta_minutes) - Number(b.eta_minutes) || a.price - b.price);
-  if (/cheaper|cheapest|lowest price/.test(t)) ranked.sort((a, b) => a.price - b.price);
-  if (/fastest|faster|quickest/.test(t)) ranked.sort((a, b) => Number(a.eta_minutes) - Number(b.eta_minutes));
-  const affordable = ranked.filter(
-    (d) =>
-      result.applied_policy.budget_limit === null || cart.total + d.price * qty <= result.applied_policy.budget_limit,
-  );
+  async function search(query?: string) {
+    const result = await tools.call('search_restaurants', {
+      query,
+      diet: i.diet ?? cart.constraints.diet ?? undefined,
+      exclude_allergens: [...new Set([...cart.constraints.exclude_allergens, ...(i.exclusions ?? [])])],
+      min_spice: i.minSpice,
+      max_spice: i.maxSpice,
+      max_price: i.budget,
+      max_price_exclusive: i.exclusive,
+      max_eta_minutes: i.eta,
+      limit: 20,
+      dishes_per_restaurant: 25,
+    });
+    const ranked = result.results
+      .flatMap((r) => r.matching_dishes.map((d) => ({ ...d, restaurant: r.name })))
+      .filter((d) => {
+        if (cart.restaurant && cart.restaurant.restaurant_id !== d.restaurant_id) return false;
+        // A cuisine or restaurant can match a search token even when the dish doesn't.
+        const named = query
+          ?.toLowerCase()
+          .match(
+            /\b(?:chicken|biryani|biryanis|paneer|prawn|egg|rice|dosa|idli|pizza|burger|lassi|samosa|paratha|noodles|thali|naan|dal|roll|wrap|pasta|curry)\b/g,
+          );
+        if (named?.some((word) => !d.name.toLowerCase().includes(word.replace(/s$/, '')))) return false;
+        if (cart.constraints.max_eta_minutes && Number(d.eta_minutes) > cart.constraints.max_eta_minutes) return false;
+        const total = cart.total + qty * d.price;
+        if (
+          cart.constraints.max_total !== null &&
+          (cart.constraints.max_total_exclusive
+            ? total >= cart.constraints.max_total
+            : total > cart.constraints.max_total)
+        )
+          return false;
+        return !i.budget || (i.exclusive ? total < i.budget : total <= i.budget);
+      })
+      .sort((a, b) => b.rating - a.rating || Number(a.eta_minutes) - Number(b.eta_minutes) || a.price - b.price);
+    if (/cheaper|cheapest|lowest price/.test(t)) ranked.sort((a, b) => a.price - b.price);
+    if (/fastest|faster|quickest/.test(t)) ranked.sort((a, b) => Number(a.eta_minutes) - Number(b.eta_minutes));
+    const affordable = ranked.filter(
+      (d) =>
+        result.applied_policy.budget_limit === null || cart.total + d.price * qty <= result.applied_policy.budget_limit,
+    );
+    return { result, ranked, affordable };
+  }
+  const { result, ranked, affordable } = await search(i.query || undefined);
   const options = (affordable.length ? affordable : ranked).slice(0, 3);
   delete s.offers;
   delete s.limits;
   delete s.search;
   if (!options.length) {
     s.question = { ...i, action: 'browse', query: undefined, index: undefined };
-    const unsafe = result.notes.find((n) => n.includes('conflict'));
-    if (unsafe) return unsafe + ' Would you like an eligible alternative?';
     if (result.applied_policy.unverified_allergens.length) {
       delete s.question;
       return 'I can’t verify that allergy with the available menu data. I won’t add anything.';
     }
-    if (i.query && qty === 1)
+    const relaxable = (filter: string) => result.notes.some((n) => n.startsWith('Relaxing ' + filter + ' '));
+    const subject = i.query || 'dish';
+    if (i.query && i.budget) {
+      const price = (i.exclusive ? 'under ' : 'up to ') + money(i.budget);
+      if (!(await search()).ranked.length) {
+        delete s.question;
+        return 'I found no eligible dishes ' + price + ' with your current filters. What budget would you like to try?';
+      }
+      return 'No eligible ' + subject + ' matches ' + price + '. Should I show other dishes at the same price limit?';
+    }
+    if (i.eta && relaxable('max_eta_minutes') && !cart.constraints.max_eta_minutes) {
+      s.question = { ...i, action: 'browse', eta: undefined, index: undefined };
+      return 'I found matches only beyond ' + i.eta + ' minutes. Show them without the time limit?';
+    }
+    if (relaxable('min_spice/max_spice')) {
+      s.question = {
+        ...i,
+        action: 'browse',
+        minSpice: undefined,
+        maxSpice: undefined,
+        index: undefined,
+      };
+      return 'The spice level rules out every match. Show other spice levels?';
+    }
+    // Verify the alternative before mentioning it. Assent opens a list only.
+    const parts = i.query?.toLowerCase().split(/\s+/) ?? [];
+    const related =
+      parts.length > 1
+        ? parts.find((w) => /^(paneer|chicken|biryani|rice|dosa|noodles|pizza|pasta)$/.test(w))
+        : undefined;
+    if (related) {
+      const nearby = await search(related);
+      const example = nearby.affordable[0] ?? nearby.ranked[0];
+      if (example) {
+        s.question = {
+          ...i,
+          action: 'browse',
+          query: related,
+          index: undefined,
+        };
+        const total = cart.total + example.price * qty;
+        const budget = nearby.result.applied_policy.budget_limit;
+        const warning =
+          budget !== null && total > budget ? ' That exceeds your ' + money(budget) + ' default budget.' : '';
+        return (
+          'No eligible match for ' +
+          subject +
+          '. ' +
+          qty +
+          ' × ' +
+          example.name +
+          ' would bring the cart to ' +
+          money(total) +
+          '.' +
+          warning +
+          ' Show ' +
+          related +
+          ' alternatives?'
+        );
+      }
+    }
+    const unsafe = result.notes.find((n) => n.includes('conflict'));
+    if (unsafe) return unsafe + ' Would you like an eligible alternative?';
+    if (i.query)
       return (
         'I couldn’t find ' +
+        (qty > 1 ? qty + ' portions of ' : '') +
         i.query +
         ' matching your preferences' +
         (cart.restaurant ? ' at ' + cart.restaurant.name : ' in your city') +
-        '. Would you like another dish?'
+        (i.budget ? '. Show other dishes at the same price limit?' : '. Would you like another dish?')
       );
-    if (i.query && qty > 1)
-      return (
-        'I couldn’t find ' +
-        qty +
-        ' portions of ' +
-        i.query +
-        ' that fit your constraints. Would you like another dish?'
-      );
-    const why =
-      result.notes.find((n) => n.includes('would match')) ??
-      (cart.restaurant
-        ? 'I couldn’t match that at ' + cart.restaurant.name + '.'
-        : 'No eligible match for that request in your delivery city.');
-    return why + (i.hinglish ? ' Koi aur dish try karein?' : ' Would you like to try another dish?');
+    delete s.question;
+    return i.hinglish
+      ? 'Koi match nahi mila. Kaunsi dish chahiye?'
+      : 'Nothing matches those limits. Which preference would you like to change?';
   }
   if (i.action === 'add') {
     const d = options[0];
