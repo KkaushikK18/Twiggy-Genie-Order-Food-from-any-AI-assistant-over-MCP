@@ -130,7 +130,7 @@ export const RequestConstraintsSchema = z
     diet: DietSchema.optional().describe('Can only tighten the profile diet, never loosen it'),
     max_eta_minutes: z.number().int().positive().optional().describe('Delivery must arrive within this many minutes (inclusive)'),
   })
-  .describe('Constraints the user stated in this conversation. They are persisted on the cart and can only tighten the profile.');
+  .describe('Constraints the user stated in this conversation. Omitted fields persist across edits. Allergens accumulate. Clear the cart to reset request constraints. Profile restrictions always apply.');
 
 // ---------- tool inputs ----------
 

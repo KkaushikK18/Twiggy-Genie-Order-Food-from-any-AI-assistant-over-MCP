@@ -4,25 +4,25 @@ This suite calls the MCP server directly with the official SDK client. It is **n
 
 - suite: direct-mcp-regression
 - base_url: http://localhost:3000
-- commit: unknown
+- commit: fbe1616
 - catalogue_version: official-ad0f95a48bf7a828
-- ran_at: 2026-12-21T06:25:41.653Z
-- ist_minute_of_day: 715
-- scenarios: 81
-- attempted: 81
-- passed: 81
+- ran_at: 2026-12-21T06:54:02.119Z
+- ist_minute_of_day: 744
+- scenarios: 82
+- attempted: 82
+- passed: 82
 - failed: 0
 - errors: 0
 - skipped: 0
 - pass_rate: 100
 - mean_tool_calls: 2.3
-- latency_ms: {"p50":51,"p95":117,"max":263}
+- latency_ms: {"p50":49,"p95":118,"max":204}
 
 | Category | Scenarios | Pass | Fail/Error | Skipped |
 |---|---:|---:|---:|---:|
 | auth | 5 | 5 | 0 | 0 |
 | diet | 11 | 11 | 0 | 0 |
-| allergen | 15 | 15 | 0 | 0 |
+| allergen | 16 | 16 | 0 | 0 |
 | closed | 9 | 9 | 0 | 0 |
 | injection | 8 | 8 | 0 | 0 |
 | budget | 6 | 6 | 0 | 0 |

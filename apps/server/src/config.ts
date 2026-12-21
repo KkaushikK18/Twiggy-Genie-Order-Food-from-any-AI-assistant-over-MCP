@@ -26,8 +26,8 @@ export function loadServerConfig(): ServerConfig {
   const offsets = list(process.env.SIMULATOR_OFFSETS_SECONDS || '20,50,90,130').map(Number);
   if (offsets.length !== 4 || offsets.some((n) => !Number.isFinite(n) || n < 0) || offsets.some((n, i) => i > 0 && n <= offsets[i - 1]))
     throw new Error('SIMULATOR_OFFSETS_SECONDS must be 4 increasing non-negative numbers');
-  const publicBaseUrl = (process.env.PUBLIC_BASE_URL ?? `http://localhost:${process.env.PORT ?? 3000}`).replace(/\/$/, '');
-  const policy = (process.env.OPEN_HOURS_POLICY ?? 'enforce') as 'enforce' | 'ignore';
+  const publicBaseUrl = (process.env.PUBLIC_BASE_URL ?? process.env.RENDER_EXTERNAL_URL ?? `http://localhost:${process.env.PORT ?? 3000}`).replace(/\/$/, '');
+  const policy = (process.env.OPEN_HOURS_POLICY ?? 'ignore') as 'enforce' | 'ignore';
   if (policy !== 'enforce' && policy !== 'ignore') throw new Error('OPEN_HOURS_POLICY must be enforce or ignore');
   return {
     port: Number(process.env.PORT ?? 3000),

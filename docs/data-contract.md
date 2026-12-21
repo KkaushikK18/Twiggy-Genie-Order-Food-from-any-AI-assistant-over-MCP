@@ -35,7 +35,7 @@ Source folder: `twiggy_genie_v1/` (configurable with `OFFICIAL_DATASET_DIR`). JS
 
 ### Data observations that affect policy
 
-- **Fish is not an allergen label.** Fish Fry (93 dishes) lists no allergens. A user who declares a fish allergy is screened by dish-name keywords and warned that fish is not tracked per dish.
+- **Fish is not an allergen label.** Fish Fry (93 dishes) lists no allergens. Fish name matches trigger ALLERGEN_CONFLICT. Other dishes trigger SAFETY_UNKNOWN for a fish allergy.
 - **Egg dishes always list `egg`**; some nonveg dishes also list `egg` (Chicken Kathi Roll). Chocolate Brownie is `egg`, so vegetarians cannot order it.
 - Every Chinese dish contains soy, so "Chinese food, I am allergic to soy" has no safe Chinese option anywhere.
 - No restaurant named "Spice House 7" exists; Spice House 64 and 94 are in Hyderabad.
@@ -44,7 +44,7 @@ Source folder: `twiggy_genie_v1/` (configurable with `OFFICIAL_DATASET_DIR`). JS
 
 ## Allergen vocabulary for user input
 
-User terms are normalised (`packages/contracts/src/allergens.ts`): `peanuts`, `groundnut`, `moongfali` → `peanut`; `milk`, `paneer`, `ghee`, `lactose` → `dairy`; `cashew`, `almond`, `kaju`, `badam` → `tree_nut`; `prawn`, `shrimp`, `crab` → `shellfish`; `nuts` → `peanut` + `tree_nut`; `seafood` → `shellfish` + `fish`. Unknown terms are never dropped: they are stored as `other:<term>` and screened by dish name.
+User terms are normalised (`packages/contracts/src/allergens.ts`): `peanuts`, `groundnut`, `moongfali` → `peanut`; `milk`, `paneer`, `ghee`, `lactose` → `dairy`; `cashew`, `almond`, `kaju`, `badam` → `tree_nut`; `prawn`, `shrimp`, `crab` → `shellfish`; `nuts` → `peanut` + `tree_nut`; `seafood` → `shellfish` + `fish`. Unknown terms are never dropped: they are stored as `other:<term>` and block ordering when safety cannot be verified.
 
 ## Official intents (`intents.json`, 40 records)
 

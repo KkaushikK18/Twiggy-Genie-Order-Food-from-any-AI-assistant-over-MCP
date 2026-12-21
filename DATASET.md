@@ -47,7 +47,7 @@ npm run db:verify       # check the DB matches the dataset
 ## Limitations
 
 - Allergen safety is only as good as the listed allergens; cross-contact cannot be ruled out and the API says so.
-- Fish allergies are screened by dish name only.
+- Fish has no catalogue label. Name matches are blocked as conflicts and other dishes are blocked as unverifiable.
 - Dish cuisine is inherited from the restaurant.
 
 ## Updating to a new official dataset version

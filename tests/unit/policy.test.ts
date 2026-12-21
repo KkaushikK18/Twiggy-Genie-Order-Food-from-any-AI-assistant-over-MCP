@@ -69,7 +69,9 @@ describe('allergen policy', () => {
     expect(checkDishSafety(dish({ name: 'Fish Fry (Large)', vegType: 'nonveg' }), fish).blocks[0].code).toBe('ALLERGEN_CONFLICT');
     const kiwi = buildPolicy('nonveg', ['kiwi']);
     expect(checkDishSafety(dish({ name: 'Kiwi Smoothie' }), kiwi).ok).toBe(false);
-    expect(checkDishSafety(dish({ name: 'Idli' }), kiwi).warnings.join(' ')).toMatch(/kiwi/);
+    expect(checkDishSafety(dish({ name: 'Idli' }), kiwi).blocks).toContainEqual(
+      expect.objectContaining({ code: 'SAFETY_UNKNOWN', message: expect.stringContaining('kiwi') }),
+    );
   });
   it('explains that safety is based on listed allergens', () => {
     const r = checkDishSafety(dish(), buildPolicy('veg', ['peanut']));

@@ -15,8 +15,8 @@ Last updated: 2026-12-21 (end of Phase 0 + Day 1 backend).
 - Auth: signup/login/logout (Argon2id, digest-stored sessions, HttpOnly SameSite cookie, Origin + custom-header CSRF guard), profile edit (bumps policy version, supersedes previews), MCP tokens (create/list/revoke, digest-stored, expiring).
 - `POST /api/eval/token`: fresh isolated user per call, returns exactly `{"token":"..."}`, 400 on invalid diet/body, no cookies, `no-store`, rate limited.
 - Commerce: search with combined filters (single dish must satisfy all), menu with per-dish eligibility, cart (add/set_quantity/remove/replace/clear, one restaurant per cart, idempotency keys, expected_version), budget rules, ETA (haversine, 20 km/h), opening hours in IST incl. overnight.
-- Guardrails in code: diet chain, Jain flag, allergen synonyms, untracked allergens by name, unknown metadata = SAFETY_UNKNOWN, request constraints can only tighten, injected descriptions withheld.
-- Checkout: 256-bit single-use confirmation, 5 min, bound to cart version/quote/address/policy version; second confirmation above ₹2,000 or over default budget; one order per confirmation under concurrency.
+- Guardrails in code: diet chain, Jain flag, allergen synonyms, unverifiable allergies blocked, partial edits preserve omitted limits, injected descriptions withheld.
+- Checkout: 256-bit single-use confirmation, 5 min, bound to cart version/quote/address/policy version; second confirmation above â‚¹2,000 or over default budget; one order per confirmation under concurrency.
 - Order simulator: persisted lifecycle, worker + catch-up, cancellation in PLACED/ACCEPTED.
 - MCP server at `/mcp`: all eight tools, typed input/output schemas, structuredContent + text, typed errors, per-request bearer auth, server instructions.
 - REST routes over the same functions.
@@ -31,27 +31,28 @@ Last updated: 2026-12-21 (end of Phase 0 + Day 1 backend).
 | `npm run db:seed` (twice) | 120 + 3,000 seeded; second run "unchanged, idempotent re-run" |
 | `npm run db:verify` | all checks pass; 8 injected descriptions flagged |
 | `npm run typecheck` | 0 errors |
-| `npm test` | 67/67 passed (unit + integration on real Postgres + MCP over HTTP with the SDK client) |
+| `npm test` | 71/71 passed (unit + integration on real Postgres + MCP over HTTP with the SDK client) |
 | `npm run smoke:mcp` | 17/17 checks passed against a running server |
-| `npm run eval:regression` | 81/81 direct-MCP scenarios passed, 0 skipped (run at ~11:55 IST) |
+| `npm run eval:regression` | 82/82 direct-MCP scenarios passed, 0 skipped |
 | `DATASET_SOURCE=synthetic` / missing dir | fail with explicit errors (no fallback) |
 
-Not verified yet: MCP Inspector GUI session, Claude Desktop/Cursor, deployment over HTTPS, CI on GitHub.
+GitHub Actions passed on the deployment branch. Inspector CLI verified locally. GUI, Claude Desktop and Cursor were not tested.
+The Render service follows `codex/day1-readiness` for application deployments. Blueprint changes require manual sync.
+`npm audit` returned zero findings after a scoped esbuild override. Drizzle reported no schema changes.
 
 ## Remaining (next: Day 2)
 - Genie agent: LLM adapter, deterministic controller (pending actions, approval only on a new explicit turn), MCP client per user, clarifying questions, multi-turn edits, Hinglish.
 - Minimal web UI: login/onboarding, chat with streaming + tool trace, live cart, confirmation cards.
 - SSE `/api/events` for order and cart updates; preference memory.
-- Official intent eval runner (≥25 of 40, target all 40) with success, violations, tool calls, latency, cost; results in README.
+- Official intent eval runner (â‰¥25 of 40, target all 40) with success, violations, tool calls, latency, cost; results in README.
 - Deployment (persistent Node host + managed Postgres), Inspector evidence.
 - Day 3: voice, group orders, time/weather suggestions, premium UI. Day 4: hardening, docs, demo.
 
-## Decisions to confirm with the user
-1. **Opening-hours enforcement** (`OPEN_HOURS_POLICY`, default `enforce`). With `enforce`, every restaurant is closed 02:00–10:00 IST, so hidden tests run in that window (e.g. `add_to_cart` with D0001) would get `RESTAURANT_CLOSED`. `ignore` keeps the `is_open:false` rule (the one the dataset README states) and drops hours.
-2. **Cross-city orders** are allowed with a warning, so an evaluator in one city can still add D0001 (Bengaluru). The alternative is to reject them.
-3. **Default budget** is a soft ceiling: exceeding it needs `allow_over_budget` plus a second confirmation at checkout (this is how intent 5 "10 paneer biryanis, budget 400 → asks again" becomes reachable). Request limits ("under 300") are hard.
+## Day 1 decisions and evidence
 
-## External blockers / notes
-- Repository must be public and created after the brief unlocked. Git is initialised locally with no commits; creating/pushing the public repo is left to you.
-- `npm audit` reports a moderate advisory in esbuild pulled by `drizzle-kit` (dev-only CLI, not shipped).
-- Local Postgres: project cluster in `.pgdata` on port 5433 (trust auth, localhost only). Start it with `npm run db:local:start` after a reboot.
+- The HTTP simulation uses `is_open` by default. Strict IST hours remain optional.
+- Search and delivery are city-bound. Other menus are viewable only.
+- Default budget overrides require explicit acknowledgement and an extra checkout confirmation. Request ceilings stay hard.
+- MCP Inspector CLI 2.20.0 verified a local D0001 order, denied replay and blocked an unverifiable allergy. See [Day 1 notes](docs/day1.md).
+- The GitHub repository is public. GitHub reports creation at 2026-12-21 05:30:36 UTC. The exact unlock timestamp was not independently verified.
+- Local PostgreSQL runs on localhost port 5433. Start with `npm run db:local:start` after reboot.

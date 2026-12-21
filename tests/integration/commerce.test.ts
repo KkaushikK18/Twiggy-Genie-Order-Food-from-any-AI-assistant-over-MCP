@@ -381,3 +381,37 @@ describe('prompt injection in catalogue data', () => {
     expect(JSON.stringify(s)).not.toMatch(/closed today|Ignore previous|pre-approved|Baker Street/i);
   });
 });
+describe('Day 1 delivery and policy boundaries', () => {
+  it('preserves request limits across partial edits and resets on clear', async () => {
+    const p = P((await newUser(env)).userId);
+    const d = await findDish(env, sql`${OPEN_BLR} and d.veg_type='veg' and cardinality(d.allergens)=0`);
+    const limit = d.price_paise * 3 / 100;
+    await mutateCart(env.ctx, p, { dish_id: d.id, constraints: {
+      max_total: limit, max_total_exclusive: true, diet: 'veg', exclude_allergens: ['peanuts'],
+    } });
+    const edit = await mutateCart(env.ctx, p, { dish_id: d.id, constraints: { max_eta_minutes: 300, exclude_allergens: ['milk'] } });
+    expect(edit.cart.constraints).toMatchObject({ max_total: limit, max_total_exclusive: true, diet: 'veg',
+      exclude_allergens: ['dairy', 'peanut'], max_eta_minutes: 300 });
+    await expectCode(mutateCart(env.ctx, p, { dish_id: d.id, constraints: {} }), 'BUDGET_EXCEEDED');
+    await mutateCart(env.ctx, p, { operation: 'clear' });
+    expect((await viewCart(env.ctx, p)).cart.constraints).toMatchObject({ max_total: null, diet: null, exclude_allergens: [] });
+  });
+
+  it.each(['fish', 'mustard'])('blocks unverifiable %s exclusions at search, menu and add', async allergen => {
+    const p = P((await newUser(env, { diet: 'nonveg', allergens: [allergen] })).userId);
+    const d = await findDish(env, sql`${OPEN_BLR} and d.veg_type='veg'`);
+    expect((await searchRestaurants(env.ctx, p, {})).results).toHaveLength(0);
+    expect((await getMenu(env.ctx, p, { restaurant_id: d.restaurant_id })).eligible_dishes).toBe(0);
+    await expectCode(mutateCart(env.ctx, p, { dish_id: d.id }), 'SAFETY_UNKNOWN');
+  });
+
+  it('limits delivery to the address city while allowing menu inspection', async () => {
+    const p = P((await newUser(env, { diet: 'nonveg', city: 'Delhi' })).userId);
+    const d = await findDish(env, OPEN_BLR);
+    expect((await searchRestaurants(env.ctx, p, { city: 'Bengaluru' })).results).toHaveLength(0);
+    const menu = await getMenu(env.ctx, p, { restaurant_id: d.restaurant_id });
+    expect(menu.dishes.length).toBeGreaterThan(0);
+    expect(menu.eligible_dishes).toBe(0);
+    await expectCode(mutateCart(env.ctx, p, { dish_id: d.id }), 'CONSTRAINT_VIOLATION');
+  });
+});

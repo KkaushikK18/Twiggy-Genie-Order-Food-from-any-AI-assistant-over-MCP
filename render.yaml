@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: twiggy-genie
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci --include=dev && npm run typecheck && npm run data:validate
+    startCommand: npm run db:migrate && npm run db:seed && npm run db:verify && npm start
+    healthCheckPath: /readyz
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: twiggy-genie-db
+          property: connectionString
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATASET_SOURCE
+        value: official
+      - key: OPEN_HOURS_POLICY
+        value: ignore
+      - key: TRUST_PROXY
+        value: "true"
+databases:
+  - name: twiggy-genie-db
+    region: singapore
+    plan: free
+    ipAllowList: []

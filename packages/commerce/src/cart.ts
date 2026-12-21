@@ -153,7 +153,7 @@ export async function computeCart(
   if (!userCoords(user)) blocking.push({ code: 'NO_DELIVERY_ADDRESS', message: 'No delivery address with coordinates on file', line_id: null });
   if (user.address?.isApproximate) warnings.add('Delivery location is the city centre; ETA is approximate');
   if (restaurant && user.address && normaliseCity(user.address.city) !== restaurant.city)
-    warnings.add(`${restaurant.name} is in ${restaurant.city} but your delivery address is in ${user.address.city}`);
+    blocking.push({ code: 'CONSTRAINT_VIOLATION', message: 'Restaurant is outside your delivery city', line_id: null });
 
   const effLimit =
     reqLimit !== null && (profileBudget === null || reqLimit <= profileBudget || c.over_budget_acknowledged) ? reqLimit : profileBudget;
@@ -222,13 +222,15 @@ export async function viewCart(ctx: CommerceContext, principal: Principal): Prom
 }
 
 function mergeConstraints(existing: StoredConstraints, input: AddToCartInput['constraints']): StoredConstraints {
-  if (!input) return existing;
-  const next: StoredConstraints = { over_budget_acknowledged: existing.over_budget_acknowledged };
+  const next = { ...existing };
+  if (!input) return next;
   if (input.max_total !== undefined) {
     next.max_total_paise = rupeesToPaise(input.max_total);
     next.max_total_exclusive = input.max_total_exclusive ?? false;
   }
-  if (input.exclude_allergens?.length) next.exclude_allergens = toStoredAllergens(normaliseAllergens(input.exclude_allergens));
+  if (input.exclude_allergens?.length) {
+    next.exclude_allergens = toStoredAllergens(normaliseAllergens([...(existing.exclude_allergens ?? []), ...input.exclude_allergens]));
+  }
   if (input.diet) {
     const d = parseDiet(input.diet);
     if (d) next.diet = d;
@@ -292,6 +294,8 @@ export async function mutateCart(ctx: CommerceContext, principal: Principal, inp
       const st = restaurantStatus(r, ctx.now(), ctx.config.openHoursPolicy);
       if (!st.acceptingOrders)
         throw new CommerceError('RESTAURANT_CLOSED', `${r.name} cannot take orders right now: ${st.reason}`, { restaurant_id: r.id });
+      if (user.address && normaliseCity(user.address.city) !== r.city)
+        throw new CommerceError('CONSTRAINT_VIOLATION', 'Choose a restaurant in your delivery city or update your address.');
       if (input.restaurant_id && input.restaurant_id.trim().toUpperCase() !== dish.restaurantId)
         throw new CommerceError('VALIDATION_ERROR', `Dish ${dish.id} belongs to ${dish.restaurantId}, not ${input.restaurant_id}`);
     };
@@ -389,9 +393,10 @@ export async function mutateCart(ctx: CommerceContext, principal: Principal, inp
     const nextCart: CartRow = { ...cart, constraints };
     const after = await computeCart(ctx, tx, user, nextCart, lines);
     const increased = after.totalPaise > before.totalPaise;
-    if (increased || input.constraints) {
+    const checkLimits = increased || op === 'replace' || op === 'add';
+    if (checkLimits) {
       const budget = after.blocking.find((b) => b.code === 'BUDGET_EXCEEDED');
-      if (budget && increased)
+      if (budget)
         throw new CommerceError('BUDGET_EXCEEDED', `${budget.message}. Nothing was changed.`, {
           resulting_total: paiseToRupees(after.totalPaise),
           current_total: paiseToRupees(before.totalPaise),
@@ -400,7 +405,7 @@ export async function mutateCart(ctx: CommerceContext, principal: Principal, inp
           can_override_default_budget: !constraints.max_total_paise || after.totalPaise < (constraints.max_total_paise ?? 0),
         });
       const etaIssue = after.blocking.find((b) => b.code === 'CONSTRAINT_VIOLATION');
-      if (etaIssue && increased) throw new CommerceError('CONSTRAINT_VIOLATION', `${etaIssue.message}. Nothing was changed.`);
+      if (etaIssue) throw new CommerceError('CONSTRAINT_VIOLATION', `${etaIssue.message}. Nothing was changed.`);
     }
 
     // Persist

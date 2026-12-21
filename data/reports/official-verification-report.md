@@ -73,7 +73,7 @@ None.
 
 ## Warnings
 
-- `UNTRACKED_ALLERGEN` 93 fish dishes; the dataset has no "fish" allergen label, so fish allergies are screened by dish name
+- `UNTRACKED_ALLERGEN` 93 fish dishes; the dataset has no "fish" allergen label, so fish allergies block unverifiable dishes
 - `SPICE_SCALE` 430 dishes have spice_level 0 although the dataset README documents 1 to 5; 0 is treated as "not spicy"
 
 Official intents: 40 parsed

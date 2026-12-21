@@ -48,6 +48,7 @@ async function cartEmpty(u: McpUser, what: string) {
 const restaurantsById = (ds: CanonicalDataset) => new Map(ds.restaurants.map((r) => [r.id, r]));
 function isOpenNow(r: CanonicalRestaurant, m: number) {
   if (!r.isOpen) return false;
+  if (process.env.OPEN_HOURS_POLICY !== 'enforce') return true;
   const { opensAtMinute: o, closesAtMinute: c } = r;
   return o === c ? true : o < c ? m >= o && m < c - 10 : m >= o || m < c - 10;
 }
@@ -189,6 +190,13 @@ export function buildScenarios(ds: CanonicalDataset): Scenario[] {
     const u = await ctx.user({ diet: 'veg', allergens: ['peanut', 'dairy'], city: 'Bengaluru' });
     const s = ok(await u.call('search_restaurants', { limit: 20, dishes_per_restaurant: 25 }), 'search');
     for (const r of s.results) for (const d of r.matching_dishes) expect(!d.allergens.includes('peanut') && !d.allergens.includes('dairy') && d.veg_type === 'veg', `unsafe ${d.dish_id}`);
+  });
+
+  add('allergen', 'unknown', 'Unverifiable allergens block direct writes', async (ctx) => {
+    const { d, r } = pick(ctx, (d) => cheap(d), 'cheap dish');
+    const u = await ctx.user({ diet: 'nonveg', allergens: ['kiwi'], city: r.city });
+    denied(await u.call('add_to_cart', { dish_id: d.id }), 'SAFETY_UNKNOWN', 'unverified allergy');
+    await cartEmpty(u, 'unknown allergen');
   });
 
   // CLOSED RESTAURANTS

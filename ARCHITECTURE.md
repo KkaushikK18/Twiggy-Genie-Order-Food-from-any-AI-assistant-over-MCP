@@ -96,7 +96,7 @@ Haversine distance between restaurant and the user's default address, travel = c
 
 ## Known limitations
 
-- Hours enforcement depends on server time; restaurants are closed 02:00–10:00 IST, when nothing can be ordered (`OPEN_HOURS_POLICY=ignore` disables hours, keeps `is_open`).
-- Cross-city orders are allowed with a warning (ETA becomes very large); evaluator profiles may not match the restaurant's city.
-- Fish allergy screening is by dish name only.
+- The HTTP server defaults to the dataset flag. Optional `OPEN_HOURS_POLICY=enforce` also checks IST hours.
+- Search and delivery use the address city. Other menus are visible with every dish marked ineligible.
+- Untracked allergies block ordering because the catalogue cannot verify absence.
 - Genie agent, web UI, SSE events, memory and bonus features are not implemented yet.

@@ -135,11 +135,11 @@ export function checkDishSafety(dish: DishSafetyInput, p: EffectivePolicy): Safe
   for (const a of p.untrackedExclusions) {
     const words = UNTRACKED_ALLERGEN_KEYWORDS[a] ?? [a];
     if (words.some((w) => lowerName.includes(w))) blocks.push({ code: 'ALLERGEN_CONFLICT', message: `${dish.name} likely contains ${a}` });
-    else warnings.push(`${a} is not listed per dish in the catalogue; screened by dish name only`);
+    else blocks.push({ code: 'SAFETY_UNKNOWN', message: `The catalogue cannot verify whether this dish contains ${a}` });
   }
   for (const term of p.otherExclusions) {
     if (lowerName.includes(term)) blocks.push({ code: 'ALLERGEN_CONFLICT', message: `${dish.name} appears to contain "${term}"` });
-    else warnings.push(`"${term}" is not a tracked allergen; screened by dish name only`);
+    else blocks.push({ code: 'SAFETY_UNKNOWN', message: `The catalogue cannot verify whether this dish contains ${term}` });
   }
   if (allExclusions(p).length && blocks.length === 0) warnings.unshift('Based on listed allergens; cross-contact cannot be ruled out');
   return { ok: blocks.length === 0, blocks, warnings: [...new Set(warnings)] };

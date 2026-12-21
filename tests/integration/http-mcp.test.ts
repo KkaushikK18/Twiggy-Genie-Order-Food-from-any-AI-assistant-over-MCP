@@ -94,6 +94,7 @@ describe('MCP over Streamable HTTP', () => {
     for (const t of tools) {
       expect(t.inputSchema.type).toBe('object');
       expect(t.outputSchema?.type).toBe('object');
+      expect(t.outputSchema?.anyOf).toHaveLength(2);
       expect(t.description!.length).toBeGreaterThan(40);
     }
     const place = tools.find((t) => t.name === 'place_order')!;
