@@ -1,3 +1,5 @@
+import { sharedPolicy, deny, membership } from './shared.js';
+import { sharedCarts } from '@twiggy/db';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import {
   normaliseAllergens,
@@ -35,6 +37,7 @@ export interface StoredConstraints {
 }
 
 interface Line {
+  actor: string;
   id: string;
   dish: DishRow;
   quantity: number;
@@ -86,7 +89,7 @@ async function loadLines(db: DbOrTx, cartId: string): Promise<Line[]> {
     .innerJoin(dishes, eq(dishes.id, cartItems.dishId))
     .where(eq(cartItems.cartId, cartId))
     .orderBy(asc(cartItems.position));
-  return rows.map((r) => ({ id: r.item.id, dish: r.dish, quantity: r.item.quantity, position: r.item.position }));
+  return rows.map((r) => ({ actor: r.item.addedByUserId ?? '', id: r.item.id, dish: r.dish, quantity: r.item.quantity, position: r.item.position }));
 }
 
 /** Computes the authoritative cart quote and every blocking issue from current data. */
@@ -99,9 +102,9 @@ export async function computeCart(
 ): Promise<CartComputation> {
   const lines = linesOverride ?? (await loadLines(db, cart.id));
   const c = constraintsOf(cart);
-  const policy = policyFor(user, c);
+  const policy = policyFor(await sharedPolicy(db, user, cart.id), c);
   const restaurantId = lines[0]?.dish.restaurantId ?? null;
-  const restaurant = restaurantId ? (await db.select().from(restaurants).where(eq(restaurants.id, restaurantId)))[0] ?? null : null;
+  const restaurant = restaurantId ? ((await db.select().from(restaurants).where(eq(restaurants.id, restaurantId)))[0] ?? null) : null;
   const now = ctx.now();
   const status = restaurant ? restaurantStatus(restaurant, now, ctx.config.openHoursPolicy) : null;
   const travel = restaurant ? travelInfo(restaurant, userCoords(user), ctx.config.riderSpeedKmh) : null;
@@ -114,8 +117,7 @@ export async function computeCart(
     s.warnings.forEach((w) => warnings.add(w));
     if (!l.dish.isAvailable || l.dish.delisted)
       blocking.push({ code: 'DISH_UNAVAILABLE', message: `${l.dish.name} is no longer available`, line_id: l.id });
-    if (l.dish.restaurantId !== restaurantId)
-      blocking.push({ code: 'CART_RESTAURANT_CONFLICT', message: 'Cart mixes restaurants', line_id: l.id });
+    if (l.dish.restaurantId !== restaurantId) blocking.push({ code: 'CART_RESTAURANT_CONFLICT', message: 'Cart mixes restaurants', line_id: l.id });
   }
   if (status && !status.acceptingOrders) blocking.push({ code: 'RESTAURANT_CLOSED', message: status.reason ?? 'Restaurant closed', line_id: null });
 
@@ -123,7 +125,10 @@ export async function computeCart(
   const deliveryFeePaise = 0; // The dataset defines no fee rules; no invented charges.
   const taxesPaise = 0;
   const totalPaise = subtotalPaise + deliveryFeePaise + taxesPaise;
-  const eta = etaMinutes(lines.map((l) => l.dish.prepMinutes), travel);
+  const eta = etaMinutes(
+    lines.map((l) => l.dish.prepMinutes),
+    travel,
+  );
 
   const reqLimit = c.max_total_paise ?? null;
   const reqExclusive = c.max_total_exclusive ?? false;
@@ -161,7 +166,12 @@ export async function computeCart(
     cart_id: cart.id,
     version: cart.version,
     restaurant: restaurant
-      ? { restaurant_id: restaurant.id, name: toPlainLabel(restaurant.name, 80), open_now: status!.openNow, accepting_orders: status!.acceptingOrders }
+      ? {
+          restaurant_id: restaurant.id,
+          name: toPlainLabel(restaurant.name, 80),
+          open_now: status!.openNow,
+          accepting_orders: status!.acceptingOrders,
+        }
       : null,
     items: lines.map((l) => ({
       line_id: l.id,
@@ -256,17 +266,27 @@ function firstBlock(blocks: Block[], dish: DishRow): never {
  * failure nothing changes. Successful changes bump the cart version and
  * supersede any outstanding preview.
  */
-export async function mutateCart(ctx: CommerceContext, principal: Principal, input: AddToCartInput): Promise<AddToCartOutput> {
+export async function mutateCart(ctx: CommerceContext, principal: Principal, input: AddToCartInput, sharedId?: string): Promise<AddToCartOutput> {
   const op: CartOperation = input.operation ?? 'add';
   const result = await ctx.db.transaction(async (tx) => {
-    const user = await loadUserContext(tx, principal.userId);
-    const cart = await getOrCreateActiveCart(tx, principal.userId);
-
+    const actor = principal.userId;
+    const member = sharedId ? await membership(tx, actor) : undefined;
+    if (sharedId && member?.cartId !== sharedId) deny('Group unavailable.');
+    const owner = member?.host ?? actor;
+    const cart = await getOrCreateActiveCart(tx, owner);
+    if (sharedId && (cart.id !== sharedId || (await membership(tx, actor))?.cartId !== sharedId)) deny('Group unavailable.');
+    const [group] = await tx.select().from(sharedCarts).where(eq(sharedCarts.cartId, cart.id));
+    if (group?.locked) deny('The host has locked this cart for review.');
+    if (group && (input.replace_cart || op === 'clear')) deny('Remove your own items individually in a group.');
+    if (sharedId && (input.allow_over_budget || input.request_id || input.constraints)) deny('Only the host can change group limits.');
+    const user = await sharedPolicy(tx, await loadUserContext(tx, owner), cart.id);
     if (input.request_id) {
       const prior = await tx
         .select()
         .from(idempotencyKeys)
-        .where(and(eq(idempotencyKeys.userId, principal.userId), eq(idempotencyKeys.scope, 'add_to_cart'), eq(idempotencyKeys.key, input.request_id)));
+        .where(
+          and(eq(idempotencyKeys.userId, principal.userId), eq(idempotencyKeys.scope, 'add_to_cart'), eq(idempotencyKeys.key, input.request_id)),
+        );
       if (prior[0]) return { output: prior[0].response as AddToCartOutput, changed: false, cartId: cart.id };
     }
     if (input.expected_version !== undefined && input.expected_version !== cart.version)
@@ -283,7 +303,8 @@ export async function mutateCart(ctx: CommerceContext, principal: Principal, inp
     const findLine = (id: string | undefined) => {
       if (!id) throw new CommerceError('VALIDATION_ERROR', `line_id is required for ${op}`);
       const l = lines.find((x) => x.id === id);
-      if (!l) throw new CommerceError('LINE_NOT_FOUND', `No line ${toPlainLabel(id, 40)} in your cart`, { line_ids: lines.map((x) => x.id) });
+      if (!l || (group && l.actor !== actor))
+        throw new CommerceError('LINE_NOT_FOUND', `No line ${toPlainLabel(id, 40)} in your cart`, { line_ids: lines.map((x) => x.id) });
       return l;
     };
     const validateDish = async (dish: DishRow) => {
@@ -318,14 +339,14 @@ export async function mutateCart(ctx: CommerceContext, principal: Principal, inp
             );
           lines = [];
         }
-        const existing = lines.find((l) => l.dish.id === dish.id);
+        const existing = lines.find((l) => l.dish.id === dish.id && l.actor === actor);
         if (existing) {
           existing.quantity += qty;
           changedLineId = existing.id;
           summary = `Added ${qty} more ${dish.name} (now ${existing.quantity})`;
         } else {
           const id = shortId('ln', 10);
-          lines.push({ id, dish, quantity: qty, position: nextPos() });
+          lines.push({ actor, id, dish, quantity: qty, position: nextPos() });
           changedLineId = id;
           summary = `Added ${qty} x ${dish.name}`;
         }
@@ -358,7 +379,7 @@ export async function mutateCart(ctx: CommerceContext, principal: Principal, inp
             current_restaurant_id: others[0].dish.restaurantId,
           });
         const qty = input.quantity ?? l.quantity;
-        const dup = others.find((x) => x.dish.id === dish.id);
+        const dup = others.find((x) => x.dish.id === dish.id && x.actor === actor);
         if (dup) {
           dup.quantity += qty;
           lines = others;
@@ -411,9 +432,11 @@ export async function mutateCart(ctx: CommerceContext, principal: Principal, inp
     // Persist
     await tx.delete(cartItems).where(eq(cartItems.cartId, cart.id));
     if (lines.length)
-      await tx.insert(cartItems).values(
-        lines.map((l, i) => ({ id: l.id, cartId: cart.id, dishId: l.dish.id, quantity: l.quantity, position: i, addedByUserId: principal.userId })),
-      );
+      await tx
+        .insert(cartItems)
+        .values(
+          lines.map((l, i) => ({ id: l.id, cartId: cart.id, dishId: l.dish.id, quantity: l.quantity, position: i, addedByUserId: l.actor || owner })),
+        );
     const [updated] = await tx
       .update(carts)
       .set({
@@ -432,9 +455,9 @@ export async function mutateCart(ctx: CommerceContext, principal: Principal, inp
     const output: AddToCartOutput = { cart: final.view, change: { operation: op, line_id: changedLineId, summary } };
     if (input.request_id)
       await tx.insert(idempotencyKeys).values({ userId: principal.userId, scope: 'add_to_cart', key: input.request_id, response: output });
-    return { output, changed: true, cartId: cart.id };
+    return { output, changed: true, cartId: cart.id, owner };
   });
-  if (result.changed) ctx.events.emit('cart', { userId: principal.userId, cartId: result.cartId, version: result.output.cart.version });
+  if (result.changed) ctx.events.emit('cart', { userId: result.owner!, cartId: result.cartId, version: result.output.cart.version });
   return result.output;
 }
 

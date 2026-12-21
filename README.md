@@ -106,20 +106,24 @@ npm run smoke:mcp                 # full order over MCP with the official SDK cl
 | `npm run smoke:mcp [url]` | MCP smoke test against a running server |
 | `npm run eval:regression [url]` | 82 direct-MCP guardrail scenarios (no LLM) |
 
+## Day 3 local preview
+
+Open [the local app](http://localhost:3000) after running the database migration, web build and server. Choose **Group** to start a shared cart. Select **See picks** for city and meal-time recommendations. Use the microphone to dictate a draft or **Read aloud** to hear replies. See the [Day 3 demo and verification notes](docs/day3.md).
+
 ## Results so far
 
-Day 1 tests and Day 2 official evaluations measure different things. Each official run covers all 40 supplied first turns, with one new account per request. The live run counts a model timeout as a failure even when local rules produce a useful response.
+Commerce tests and official intent evaluations measure different things. Each official run covers all 40 supplied first turns, with one new account per request. The live run counts a model timeout as a failure even when local rules produce a useful response.
 
 | Check | Result | Date |
 |---|---|---|
-| `npm test` | 92/92 passed | 2026-12-21 |
+| `npm test` | 106/106 passed | 2026-12-21 |
 | Direct-MCP regression suite (no LLM), local server | 82/82 passed, 0 skipped | 2026-12-21 |
 | [Direct MCP on Render](evals/results/regression/render.md) | 82/82 passed, 0 skipped | 2026-12-21 |
 | HTTPS smoke test | 17/17 passed | 2026-12-21 |
-| [Gemini 3.1 Flash-Lite](evals/results/genie/live.md) | 33/40 passed (82.5%), 0 detected violations | 2026-12-21 |
+| [Gemini 3.1 Flash-Lite](evals/results/genie/live.md) | 34/40 passed (85%), 0 detected violations | 2026-12-21 |
 | [Local rules only](evals/results/genie/rules.md) | 35/40 passed (87.5%), 0 detected violations | 2026-12-21 |
 
-The live run averaged 2.35 MCP calls and 2.10 seconds per request. Median latency was 1.52 seconds and p95 was 5.52 seconds. Token counts were 8,007 input and 993 output for successful model responses. Billing was unavailable, so cost is unknown. [Failure analysis](docs/day2.md) includes the earlier 21/40 baseline and the search bug it revealed.
+The live run averaged 2.35 MCP calls and 1.87 seconds per request. Median latency was 1.29 seconds and p95 was 6.00 seconds. Token counts were 8,216 input and 1,022 output for successful model responses. Billing was unavailable, so cost is unknown. [Failure analysis](docs/day2.md) includes the earlier 21/40 baseline and the search bug it revealed.
 
 Use `npm run eval:genie` for a new live run or `npm run eval:genie -- --rules` to avoid external calls. Both create evaluation records in DATABASE_URL. Use a dedicated seeded local database.
 

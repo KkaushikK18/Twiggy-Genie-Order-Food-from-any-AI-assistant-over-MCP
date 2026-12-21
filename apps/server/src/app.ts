@@ -44,7 +44,8 @@ import {
 import { REPO_ROOT } from '@twiggy/db';
 import { originAllowed, requireBearer, requireUser, SESSION_COOKIE, type AuthedRequest } from './auth.js';
 import type { ServerConfig } from './config.js';
-import {installGenie} from './genie/routes.js';
+import { GroupAction, groupAction, groupView, broadcastGroup } from '@twiggy/commerce';
+import { installGenie } from './genie/routes.js';
 import { createMcpRoute } from './mcp.js';
 
 type Handler = (req: AuthedRequest, res: Response) => Promise<unknown>;
@@ -53,8 +54,7 @@ const wrap = (fn: Handler) => (req: Request, res: Response, next: NextFunction) 
 
 function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   const r = schema.safeParse(value ?? {});
-  if (!r.success)
-    throw new CommerceError('VALIDATION_ERROR', r.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '));
+  if (!r.success) throw new CommerceError('VALIDATION_ERROR', r.error.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '));
   return r.data;
 }
 
@@ -201,10 +201,16 @@ export function createApp(ctx: CommerceContext, config: ServerConfig, log: (msg:
         allergens: u.profile.allergens,
         budget: u.profile.budgetPaise === null ? null : u.profile.budgetPaise / 100,
       },
-      address: u.address ? { line1: u.address.line1, city: u.address.city, lat: u.address.lat, lng: u.address.lng, approximate: u.address.isApproximate } : null,
+      address: u.address
+        ? { line1: u.address.line1, city: u.address.city, lat: u.address.lat, lng: u.address.lng, approximate: u.address.isApproximate }
+        : null,
     };
   }
-  app.get('/api/me', authed, wrap(async (req, res) => res.json({ user: await publicMe(req.userId!) })));
+  app.get(
+    '/api/me',
+    authed,
+    wrap(async (req, res) => res.json({ user: await publicMe(req.userId!) })),
+  );
   app.patch(
     '/api/me/profile',
     authed,
@@ -212,12 +218,17 @@ export function createApp(ctx: CommerceContext, config: ServerConfig, log: (msg:
       if (req.authVia !== 'session') throw new CommerceError('UNAUTHORIZED', 'Profile changes require a logged-in web session');
       const b = parse(ProfilePatchSchema, req.body);
       await updateProfile(ctx, req.userId!, { ...b, addressLine: b.address_line });
+      await broadcastGroup(ctx, req.userId!);
       res.json({ user: await publicMe(req.userId!) });
     }),
   );
 
   // MCP tokens for the logged-in user
-  app.get('/api/tokens', authed, wrap(async (req, res) => res.json({ tokens: await listApiTokens(ctx, req.userId!) })));
+  app.get(
+    '/api/tokens',
+    authed,
+    wrap(async (req, res) => res.json({ tokens: await listApiTokens(ctx, req.userId!) })),
+  );
   app.post(
     '/api/tokens',
     authed,
@@ -240,20 +251,52 @@ export function createApp(ctx: CommerceContext, config: ServerConfig, log: (msg:
 
   // ---------- commerce REST (same functions as MCP) ----------
   const p = (req: AuthedRequest) => ({ userId: req.userId! });
-  app.get('/api/restaurants', authed, wrap(async (req, res) => res.json(await searchRestaurants(ctx, p(req), parse(SearchRestaurantsInput, coerceQuery(req.query as Record<string, unknown>))))));
+  app.get(
+    '/api/restaurants',
+    authed,
+    wrap(async (req, res) =>
+      res.json(await searchRestaurants(ctx, p(req), parse(SearchRestaurantsInput, coerceQuery(req.query as Record<string, unknown>)))),
+    ),
+  );
   app.get(
     '/api/restaurants/:id/menu',
     authed,
     wrap(async (req, res) =>
-      res.json(await getMenu(ctx, p(req), parse(GetMenuInput, { ...coerceQuery(req.query as Record<string, unknown>), restaurant_id: req.params.id }))),
+      res.json(
+        await getMenu(ctx, p(req), parse(GetMenuInput, { ...coerceQuery(req.query as Record<string, unknown>), restaurant_id: req.params.id })),
+      ),
     ),
   );
-  app.get('/api/cart', authed, wrap(async (req, res) => res.json(await viewCart(ctx, p(req)))));
-  app.post('/api/cart/items', authed, wrap(async (req, res) => res.json(await mutateCart(ctx, p(req), parse(AddToCartInput, req.body)))));
-  app.post('/api/cart/preview', authed, wrap(async (req, res) => res.json(await previewOrder(ctx, p(req), parse(PreviewOrderInput, req.body)))));
-  app.post('/api/orders', authed, wrap(async (req, res) => res.status(201).json(await placeOrder(ctx, p(req), parse(PlaceOrderInput, req.body)))));
-  app.get('/api/orders', authed, wrap(async (req, res) => res.json({ orders: await listOrders(ctx, p(req)) })));
-  app.get('/api/orders/:id', authed, wrap(async (req, res) => res.json(await trackOrder(ctx, p(req), String(req.params.id)))));
+  app.get(
+    '/api/cart',
+    authed,
+    wrap(async (req, res) => res.json(await viewCart(ctx, p(req)))),
+  );
+  app.post(
+    '/api/cart/items',
+    authed,
+    wrap(async (req, res) => res.json(await mutateCart(ctx, p(req), parse(AddToCartInput, req.body)))),
+  );
+  app.post(
+    '/api/cart/preview',
+    authed,
+    wrap(async (req, res) => res.json(await previewOrder(ctx, p(req), parse(PreviewOrderInput, req.body)))),
+  );
+  app.post(
+    '/api/orders',
+    authed,
+    wrap(async (req, res) => res.status(201).json(await placeOrder(ctx, p(req), parse(PlaceOrderInput, req.body)))),
+  );
+  app.get(
+    '/api/orders',
+    authed,
+    wrap(async (req, res) => res.json({ orders: await listOrders(ctx, p(req)) })),
+  );
+  app.get(
+    '/api/orders/:id',
+    authed,
+    wrap(async (req, res) => res.json(await trackOrder(ctx, p(req), String(req.params.id)))),
+  );
   app.post(
     '/api/orders/:id/cancel',
     authed,
@@ -278,7 +321,28 @@ export function createApp(ctx: CommerceContext, config: ServerConfig, log: (msg:
     mcp.route,
   );
 
-  installGenie(app,ctx,authed);
+  app.get(
+    '/api/group',
+    authed,
+    wrap(async (req, res) => {
+      if (req.authVia !== 'session') return res.sendStatus(403);
+      res.set('Cache-Control', 'no-store').json({ group: await groupView(ctx, req.userId!, req.query.menu === '1') });
+    }),
+  );
+  app.post(
+    '/api/group',
+    authed,
+    wrap(async (req, res) => {
+      if (req.authVia !== 'session') return res.sendStatus(403);
+      res.json(await groupAction(ctx, req.userId!, parse(GroupAction, req.body)));
+    }),
+  );
+  const notifyGroup = ({ userId }: { userId: string }) => {
+    void broadcastGroup(ctx, userId).catch(() => {});
+  };
+  ctx.events.on('cart', notifyGroup);
+  ctx.events.on('order', notifyGroup);
+  installGenie(app, ctx, authed);
   // ---------- web app (built SPA), after API routes ----------
   const webDist = resolve(REPO_ROOT, 'apps/web/dist');
   if (existsSync(webDist)) {
@@ -301,5 +365,12 @@ export function createApp(ctx: CommerceContext, config: ServerConfig, log: (msg:
     res.status(HTTP_STATUS[env.error.code] ?? 422).json(env);
   });
 
-  return { app, close: () => mcp.close() };
+  return {
+    app,
+    close: () => {
+      ctx.events.off('cart', notifyGroup);
+      ctx.events.off('order', notifyGroup);
+      return mcp.close();
+    },
+  };
 }

@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef, type FormEvent } from 'react';
+import { GroupPanel, invitation, type Group } from './Group.js';
+import { UsersRound, Volume2, VolumeX, Sun, CloudRain } from 'lucide-react';
 import { createRoot } from 'react-dom/client';
 import {
   ArrowUp,
@@ -269,9 +271,42 @@ function Checkout({ review: r, send, disabled }: { review: Review; send: (t: str
   );
 }
 function App() {
+  const [user, setUser] = useState<User | null>(null);
+  const [group, setGroup] = useState<Group>(null),
+    [groupOpen, openGroup] = useState(!!invitation),
+    [token, setToken] = useState(invitation);
+  const [meal, setMeal] = useState<{ label: string; meal: string; weather: { rain: boolean } | null }>();
+  const [lang, language] = useState('en-IN'),
+    [speaking, voice] = useState(false),
+    [offline, reconnect] = useState(false);
+  const aloud = useRef(false),
+    groupShown = useRef(groupOpen);
+  groupShown.current = groupOpen;
+  function silence() {
+    window.speechSynthesis?.cancel();
+  }
+  useEffect(() => {
+    if (!user) return;
+    let mounted = true;
+    const load = () =>
+      api('context')
+        .then((m) => {
+          if (mounted) setMeal(m);
+        })
+        .catch(() => {
+          if (mounted) setMeal(undefined);
+        });
+    void load();
+    const timer = setInterval(load, 600000);
+    return () => {
+      mounted = false;
+      clearInterval(timer);
+      silence();
+      mic.current?.abort();
+    };
+  }, [user]);
   const [sent, setSent] = useState('');
-  const [user, setUser] = useState<User | null>(null),
-    [data, setData] = useState<Snapshot>(),
+  const [data, setData] = useState<Snapshot>(),
     [orders, setOrders] = useState<Order[]>([]),
     [modal, show] = useState(''),
     [text, type] = useState(''),
@@ -291,8 +326,13 @@ function App() {
   async function refresh() {
     const seq = ++gen.current;
     try {
-      const [snap, o] = await Promise.all([api('chat'), api('orders')]);
+      const [snap, o, shared] = await Promise.all([
+        api('chat'),
+        api('orders'),
+        api('group' + (groupShown.current ? '?menu=1' : '')),
+      ]);
       if (seq === gen.current) {
+        setGroup(shared.group);
         setData(snap);
         setOrders(o.orders);
       }
@@ -303,12 +343,16 @@ function App() {
   useEffect(() => {
     api('me')
       .then((x) => setUser(x.user))
-      .catch(() => {});
+      .catch(() => {
+        if (token) show('login');
+      });
   }, []);
   useEffect(() => {
     if (!user) return;
     void refresh();
     const stream = new EventSource('/api/events');
+    stream.onerror = () => reconnect(true);
+    stream.onopen = () => reconnect(false);
     stream.onmessage = () => {
       if (!active.current) void refresh();
     };
@@ -338,13 +382,14 @@ function App() {
     if (el) el.scrollTop = el.scrollHeight;
   }, [history.length, busy, message, data?.revision]);
   async function send(t: string, patch: Partial<Turn> = {}) {
-    if (!t.trim() || active.current || data?.busy) return;
+    if (listening || !t.trim() || active.current || data?.busy) return;
     if (!user || !data) {
       pending.current = t;
       if (!user) show('signup');
       else void refresh();
       return;
     }
+    silence();
     active.current = true;
     setSent(t);
     wait(true);
@@ -378,6 +423,7 @@ function App() {
       if (r.status === 204) return;
       const reader = r.body!.pipeThrough(new TextDecoderStream()).getReader();
       let buffer = '',
+        answer = '',
         complete = false;
       while (true) {
         const { done, value } = await reader.read();
@@ -389,10 +435,22 @@ function App() {
           const { type, payload: p } = JSON.parse(part.slice(6));
           if (type === 'model.started') setStatus('Understanding your request…');
           if (type === 'tool.started') setStatus(p.name.replaceAll('_', ' ') + '…');
-          if (type === 'assistant.delta') say((old) => old + p.text);
+          if (type === 'assistant.delta') {
+            answer += p.text;
+            say((old) => old + p.text);
+          }
           if (type === 'cart.updated') setData((old) => old && { ...old, cart: p, review: undefined });
           if (type === 'done') complete = true;
         }
+      }
+      if (complete && aloud.current && answer && window.speechSynthesis) {
+        const utterance = new SpeechSynthesisUtterance(answer.replaceAll('₹', ' rupees '));
+        utterance.lang = lang;
+        utterance.voice = window.speechSynthesis.getVoices().find((v) => v.lang === lang) ?? null;
+        utterance.onerror = (e) => {
+          if (!['canceled', 'interrupted'].includes(e.error)) warn('Audio unavailable. Read the reply in chat.');
+        };
+        window.speechSynthesis.speak(utterance);
       }
       if (!complete) throw Error('Connection interrupted. Check your orders before retrying.');
     } catch (e) {
@@ -415,12 +473,33 @@ function App() {
       return;
     }
     const rec = (mic.current = new Speech());
-    rec.lang = 'en-IN';
-    rec.onresult = (e: any) => type(e.results[0][0].transcript);
-    rec.onend = () => listen(false);
-    rec.onerror = () => warn('Microphone unavailable. You can type instead.');
-    rec.start();
-    listen(true);
+    const original = text;
+    silence();
+    rec.lang = lang;
+    rec.continuous = false;
+    rec.onresult = (e: any) => {
+      if (rec === mic.current) type((original + ' ' + e.results[0][0].transcript).trim().slice(0, 600));
+    };
+    rec.onend = () => {
+      if (mic.current === rec) {
+        mic.current = null;
+        listen(false);
+      }
+    };
+    rec.onerror = (e: any) => {
+      if (e.error !== 'aborted')
+        warn(
+          e.error === 'not-allowed'
+            ? 'Microphone permission denied. Type instead or allow microphone access.'
+            : 'Microphone unavailable. You can type instead.',
+        );
+    };
+    try {
+      rec.start();
+      listen(true);
+    } catch {
+      warn('Unable to record. Please type instead.');
+    }
   }
   function account() {
     show(user ? 'edit' : 'signup');
@@ -532,7 +611,35 @@ function App() {
               Sign in
             </button>
           )}
+          {user && (
+            <button
+              className="partyButton"
+              aria-label="Group order"
+              onClick={() => {
+                groupShown.current = true;
+                openGroup(true);
+                void refresh();
+              }}
+            >
+              <UsersRound />
+              {group ? (group.status ? 'Status' : group.locked ? 'Locked' : 'Group · ' + group.people.length) : 'Group'}
+            </button>
+          )}
         </header>
+        {offline && <small role="status">Reconnecting · Checking updates every 15 seconds</small>}
+        {group && (
+          <button
+            className="groupBanner"
+            onClick={() => {
+              groupShown.current = true;
+              openGroup(true);
+              void refresh();
+            }}
+          >
+            {group.host ? 'Hosting' : 'Joined'} · {group.status ?? (group.locked ? 'Locked for review' : 'Shared cart')}{' '}
+            · ₹{group.total} {group.host ? '' : ' · Chat is personal'}
+          </button>
+        )}
         <div className="feed" ref={feed} role="log" aria-label="Conversation">
           {!history.length && !busy && (
             <div className="welcome">
@@ -541,6 +648,19 @@ function App() {
                 What are you <em>craving?</em>
               </h1>
               <p>Tell me your mood, budget or dietary needs. I’ll find a match.</p>
+              {meal && user && (
+                <div className="now">
+                  <button onClick={() => send('What should I eat now?')}>
+                    {meal.weather?.rain ? <CloudRain /> : <Sun />}
+                    {meal.label} · See picks <ArrowUpRight />
+                  </button>
+                  {meal.weather && (
+                    <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">
+                      Open-Meteo
+                    </a>
+                  )}
+                </div>
+              )}
               <div className="prompts">
                 {prompts.map(({ Icon, title, detail, ask }) => (
                   <button key={title} onClick={() => send(ask)}>
@@ -636,6 +756,52 @@ function App() {
               </button>
             </div>
           )}
+          {listening && (
+            <small>Browser speech services may process audio online. Review the transcript before sending.</small>
+          )}
+          <div className="speech">
+            <select
+              aria-label="Speech language"
+              value={lang}
+              disabled={listening}
+              onChange={(e) => language(e.target.value)}
+            >
+              <option value="en-IN">English · IN</option>
+              <option value="hi-IN">हिन्दी · IN</option>
+            </select>
+            <button
+              aria-pressed={speaking}
+              onClick={() => {
+                if (!window.speechSynthesis) {
+                  warn('Spoken replies unavailable here.');
+                  return;
+                }
+                silence();
+                aloud.current = !speaking;
+                voice(!speaking);
+              }}
+            >
+              {speaking ? <Volume2 /> : <VolumeX />} {speaking ? 'Mute' : 'Read aloud'}
+            </button>
+            {speaking && <button onClick={silence}>Stop audio</button>}
+            {listening && (
+              <>
+                <span role="status" className="listening">
+                  Listening
+                </span>
+                <button
+                  onClick={() => {
+                    const rec = mic.current;
+                    mic.current = null;
+                    rec?.abort();
+                    listen(false);
+                  }}
+                >
+                  Cancel
+                </button>
+              </>
+            )}
+          </div>
           <form
             className="compose"
             onSubmit={(e) => {
@@ -652,8 +818,9 @@ function App() {
             />
             <button
               type="button"
-              title="Dictate, then review before sending"
-              aria-label="Voice input"
+              disabled={disabled}
+              title="Your browser may process audio online. Review before sending."
+              aria-label={listening ? 'Stop listening' : 'Voice input'}
               onClick={dictate}
             >
               {listening ? <Square /> : <Mic />}
@@ -690,7 +857,17 @@ function App() {
             {cart.items.map((l) => (
               <div className="line" key={l.line_id}>
                 <div className="row">
-                  <strong>{l.name}</strong>
+                  <strong>
+                    {l.name}
+                    {group?.host && !group.status && (
+                      <small>
+                        {
+                          group.people.find((p) => p.alias === group.items.find((x) => x.line_id === l.line_id)?.alias)
+                            ?.name
+                        }
+                      </small>
+                    )}
+                  </strong>
                   <b>₹{l.line_total}</b>
                 </div>
                 <div className="counter">
@@ -698,7 +875,16 @@ function App() {
                     change ? (
                       <button
                         aria-label={change > 0 ? 'Increase ' + l.name : 'Decrease ' + l.name}
-                        disabled={disabled}
+                        disabled={
+                          disabled ||
+                          !!(
+                            group?.host &&
+                            !group.status &&
+                            (group.locked ||
+                              group.items.find((x) => x.line_id === l.line_id)?.alias !==
+                                group.people.find((p) => p.self)?.alias)
+                          )
+                        }
                         key={change}
                         onClick={() =>
                           send(
@@ -740,12 +926,25 @@ function App() {
                 {b.message}
               </p>
             ))}
-            <button className="primary" disabled={disabled} onClick={() => send('preview')}>
-              Review order <ArrowUpRight />
+            <button
+              className="primary"
+              disabled={disabled}
+              onClick={() => {
+                if (group?.host && !group.status && !group.locked) {
+                  panel('');
+                  groupShown.current = true;
+                  openGroup(true);
+                  void refresh();
+                } else void send('preview');
+              }}
+            >
+              {group?.host && !group.status && !group.locked ? 'Open group to lock' : 'Review order'} <ArrowUpRight />
             </button>
-            <button className="link" disabled={disabled} onClick={() => send('clear cart')}>
-              Clear cart
-            </button>
+            {(!group?.host || group.status) && (
+              <button className="link" disabled={disabled} onClick={() => send('clear cart')}>
+                Clear cart
+              </button>
+            )}
           </>
         )}
         <div className="safety">
@@ -764,6 +963,25 @@ function App() {
       <button className="cartBar" onClick={() => panel('cartOpen')}>
         <ShoppingBag /> View cart ({cart?.item_count ?? 0}) <b>₹{cart?.total ?? 0}</b>
       </button>
+      {user && groupOpen && (
+        <GroupPanel
+          group={group}
+          token={token}
+          discard={() => setToken(null)}
+          close={() => openGroup(false)}
+          review={() => {
+            openGroup(false);
+            void send('preview');
+          }}
+          act={async (body) => {
+            try {
+              return (await api('group', body)).invite;
+            } finally {
+              await refresh();
+            }
+          }}
+        />
+      )}
       {modal && (
         <Account
           user={user}

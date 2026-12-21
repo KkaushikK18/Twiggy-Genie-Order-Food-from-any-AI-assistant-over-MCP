@@ -94,12 +94,22 @@ export function normalized(s: string) {
     .replace(/[.!?]+$/, '')
     .replace(/\s+/g, ' ');
 }
-export const positive = /^(yes|yes please|confirm|confirm order|place it|haan|haan ji|hanji)$/;
+export const positive =
+  /^(yes|yes please|confirm|confirm order|place it|haan|haan ji|hanji|haan,? confirm kar do|हाँ|हां)$/;
 export async function interpret(text: string, context: object, emit: Emit): Promise<Intent> {
   const t = normalized(text).replace(
     /\b(moongfali|moongphali|peanuts?|dairy|egg|soy|gluten|nuts?) (?:bilkul )?nahin?\b/g,
     'without $1',
   );
+  if (/^(?:thoda )?kam (?:teekha|tikha) wala(?: chahiye)?$/.test(t))
+    return { action: 'swap', lessSpicy: true, hinglish: true };
+  if (/^(?:pehle|pehla|doosra|dusra|teesra) wala(?: hi)?(?: mangwa do)?$/.test(t))
+    return { action: 'add', index: t.startsWith('peh') ? 1 : t.startsWith('tee') ? 3 : 2, hinglish: true };
+  if (/\bmat (?:karna|karo|kar)\b/.test(t)) return { action: 'reject' };
+  if (/^(?:नहीं|नही|अभी नहीं)|मत (?:करना|करो)/.test(t)) return { action: 'reject' };
+  if (/^दो कर दो$/.test(t)) return { action: 'quantity', quantity: 2, hinglish: true };
+  if (/^(?:पहले|पहला|दूसरा|दूसरे|तीसरा) वाल[ाे](?: ही)?(?: मंगवा दो)?$/.test(t))
+    return { action: 'add', index: t.startsWith('पह') ? 1 : t.startsWith('दू') ? 2 : 3, hinglish: true };
   const hindiCount = t.match(/^(ek|do|teen|\d+) kar do$/);
   if (hindiCount) {
     const quantity = nums[hindiCount[1]] ?? Number(hindiCount[1]);

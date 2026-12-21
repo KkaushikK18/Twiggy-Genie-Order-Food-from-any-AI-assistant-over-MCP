@@ -867,3 +867,248 @@ footer [role='alert'] {
     padding: 10px;
   }
 }
+
+.partyButton,
+.groupBanner,
+.now button {
+  color: #90351d;
+  background: #fff0df;
+  border-radius: 22px;
+  padding: 9px 14px;
+}
+.partyButton svg,
+.now svg,
+.speech svg,
+.party button svg {
+  width: 17px;
+  height: 17px;
+}
+.groupBanner {
+  margin: 0 5%;
+  font-size: 13px;
+}
+.now,
+.speech,
+.partyActions,
+.invite {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.now {
+  justify-content: center;
+  margin: 12px auto;
+}
+.now button {
+  font-size: 14px;
+}
+.now a {
+  font-size: 11px;
+  color: #67584f;
+}
+.speech {
+  font-size: 12px;
+  color: #67584f;
+  margin-bottom: 6px;
+  gap: 12px;
+}
+.speech select {
+  width: auto;
+  padding: 5px 6px;
+  color: inherit;
+  font-size: 12px;
+  border-radius: 12px;
+  margin: 0;
+}
+.speech button {
+  min-height: 34px;
+  gap: 4px;
+  color: inherit;
+  font-size: 12px;
+}
+.speech button[aria-pressed='true'] {
+  color: #aa391e;
+}
+.listening {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: #aa391e;
+}
+.listening:before {
+  content: '';
+  width: 3px;
+  height: 12px;
+  background: currentColor;
+  box-shadow:
+    5px 0 currentColor,
+    -5px 0 currentColor;
+  margin: 0 6px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .listening:before {
+    animation: pulseMic 0.65s infinite alternate;
+  }
+}
+@keyframes pulseMic {
+  from {
+    transform: scaleY(0.4);
+  }
+  to {
+    transform: scaleY(1.35);
+  }
+}
+.party {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  background: #fffcf6;
+  width: min(550px, 96vw);
+  padding: 24px;
+  box-shadow: 0 25px 80px #28160c30;
+}
+.party::backdrop {
+  background: #2f211965;
+  backdrop-filter: blur(4px);
+}
+.party fieldset {
+  padding: 0;
+  border: none;
+  margin: 0;
+  min-width: 0;
+}
+.party h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+}
+.party h2 svg {
+  color: var(--accent);
+}
+.party button {
+  min-height: 38px;
+  font-size: 14px;
+}
+.party .row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.party .row b,
+.partyMenu b {
+  white-space: nowrap;
+}
+.party p {
+  font-size: 14px;
+}
+.partyTotal {
+  margin: 15px 0 8px;
+  background: #234f40;
+  color: white;
+  border-radius: 18px;
+  padding: 17px;
+}
+.partyTotal small {
+  color: #e2edde;
+  margin-top: 6px;
+}
+.guest,
+.partyMenu button {
+  border-bottom: 1px solid var(--line);
+  padding: 10px 0;
+}
+.guest .counter {
+  margin: 0;
+  flex: none;
+  gap: 2px;
+}
+.guest .portion {
+  margin-top: 6px;
+  font-size: 14px;
+}
+.partyActions {
+  margin: 15px 0;
+  justify-content: space-between;
+}
+.invite input {
+  min-width: 0;
+  width: 0;
+  flex: 1;
+}
+.party h3 {
+  margin: 18px 0 5px;
+}
+.party input {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid #ddd7cd;
+}
+.partyMenu {
+  max-height: 32dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin-top: 8px;
+}
+.partyMenu button {
+  width: 100%;
+  text-align: left;
+  justify-content: space-between;
+  gap: 8px;
+}
+.partyMenu button span {
+  flex: 1;
+}
+.partyMenu button svg {
+  color: var(--accent);
+  flex: none;
+}
+.party .endGroup,
+.party [role='alert'] {
+  color: #ad3019;
+  margin-top: 10px;
+}
+@media (max-width: 750px) {
+  header:has(.partyButton) .diet {
+    display: none;
+  }
+  .partyButton {
+    margin-left: auto;
+    padding: 8px;
+  }
+  .speech {
+    gap: 6px;
+  }
+  .speech button {
+    min-height: 36px;
+  }
+  .party {
+    padding: 17px;
+  }
+  .party .row {
+    gap: 7px;
+  }
+  .party .counter button {
+    width: 36px;
+  }
+  .now button {
+    font-size: 12px;
+  }
+}
+@media (max-width: 460px) {
+  header:has(.partyButton) .miniBrand {
+    display: none;
+  }
+  .party button {
+    font-size: 13px;
+  }
+  .now {
+    gap: 4px;
+  }
+  .party .guest {
+    font-size: 14px;
+  }
+}

@@ -9,6 +9,8 @@ import {
   type PreviewOrderOutput,
 } from '@twiggy/contracts';
 import { carts, confirmations, orderEvents, orderItems, orders, type Tx } from '@twiggy/db';
+import { requireLocked } from './shared.js';
+import { sharedCarts } from '@twiggy/db';
 import { computeCart, type CartComputation } from './cart.js';
 import type { CommerceContext, Principal } from './context.js';
 import { digest, newSecret, shortId } from './crypto.js';
@@ -93,7 +95,10 @@ export async function previewOrder(ctx: CommerceContext, principal: Principal, i
     const cart = await lockActiveCart(tx, principal.userId);
     if (!cart) throw new CommerceError('CART_EMPTY', 'Your cart is empty');
     if (input.expected_version !== undefined && input.expected_version !== cart.version)
-      throw new CommerceError('VERSION_CONFLICT', `Cart is at version ${cart.version}, not ${input.expected_version}`, { current_version: cart.version });
+      throw new CommerceError('VERSION_CONFLICT', `Cart is at version ${cart.version}, not ${input.expected_version}`, {
+        current_version: cart.version,
+      });
+    await requireLocked(tx, cart.id);
     const comp = await computeCart(ctx, tx, user, cart);
     throwBlocking(comp);
 
@@ -170,7 +175,10 @@ export async function placeOrder(ctx: CommerceContext, principal: Principal, inp
       });
     }
     if (conf.stage === 'superseded')
-      throw new CommerceError('CONFIRMATION_SUPERSEDED', 'The cart or profile changed after this preview. Call preview_order again and re-confirm with the user.');
+      throw new CommerceError(
+        'CONFIRMATION_SUPERSEDED',
+        'The cart or profile changed after this preview. Call preview_order again and re-confirm with the user.',
+      );
 
     const reasons = conf.extraReasons as ExtraReason[];
     if (conf.stage === 'pending' && now >= conf.expiresAt)
@@ -185,6 +193,7 @@ export async function placeOrder(ctx: CommerceContext, principal: Principal, inp
     const user = await loadUserContext(tx, principal.userId);
     if (user.profile.policyVersion !== conf.policyVersion || user.address?.id !== conf.addressId)
       throw new CommerceError('CART_CHANGED', 'Your profile or delivery address changed since the preview. Please preview again.');
+    await requireLocked(tx, c.id);
     const comp = await computeCart(ctx, tx, user, c);
     throwBlocking(comp);
     const snap = conf.snapshot as Snapshot;
@@ -265,6 +274,7 @@ export async function placeOrder(ctx: CommerceContext, principal: Principal, inp
     );
     await tx.insert(orderEvents).values({ orderId, userId: principal.userId, status: 'PLACED', at: now });
     await tx.update(confirmations).set({ stage: 'consumed', consumedAt: now }).where(eq(confirmations.id, conf.id));
+    await tx.update(sharedCarts).set({ orderId, inviteDigest: null }).where(eq(sharedCarts.cartId, c.id));
     await tx.update(carts).set({ status: 'checked_out', updatedAt: now }).where(eq(carts.id, c.id));
     const out: PlaceOrderOutput = {
       status: 'PLACED',
