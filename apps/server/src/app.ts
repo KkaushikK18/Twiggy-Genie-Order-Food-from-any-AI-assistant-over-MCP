@@ -44,6 +44,7 @@ import {
 import { REPO_ROOT } from '@twiggy/db';
 import { originAllowed, requireBearer, requireUser, SESSION_COOKIE, type AuthedRequest } from './auth.js';
 import type { ServerConfig } from './config.js';
+import {installGenie} from './genie/routes.js';
 import { createMcpRoute } from './mcp.js';
 
 type Handler = (req: AuthedRequest, res: Response) => Promise<unknown>;
@@ -277,6 +278,7 @@ export function createApp(ctx: CommerceContext, config: ServerConfig, log: (msg:
     mcp.route,
   );
 
+  installGenie(app,ctx,authed);
   // ---------- web app (built SPA), after API routes ----------
   const webDist = resolve(REPO_ROOT, 'apps/web/dist');
   if (existsSync(webDist)) {

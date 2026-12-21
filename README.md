@@ -2,7 +2,7 @@
 
 Order food from any MCP-capable assistant. This repository contains the Twiggy commerce backend, the Twiggy MCP server (Streamable HTTP, bearer token per user) and, from Day 2, Genie, Twiggy's own web agent on the same MCP tools.
 
-> Status: Day 1 backend complete (auth, commerce, guardrails, checkout protocol, order simulator, all eight MCP tools). Genie agent, web UI and the official intent eval are not built yet. See [STATUS.md](STATUS.md).
+> **Day 2 local demo.** Open [Genie](http://localhost:3000) after setup. Create a simulated account, choose a city and set your diet. Try “Show me vegetarian options within 30 minutes”, “The second one”, then “Make it two”. Review the amount before you confirm. See [Day 2 notes](docs/day2.md) for the approval flow, evaluation limits and deployment status.
 
 - Hosted backend [readiness](https://twiggy-genie-f7qw.onrender.com/readyz) and [MCP endpoint](https://twiggy-genie-f7qw.onrender.com/mcp). Use Streamable HTTP with a bearer token.
 - [Render deployment and browser API contract](docs/day1.md). The free service may take time to wake up.
@@ -89,6 +89,7 @@ cp .env.example .env              # adjust DATABASE_URL / DATABASE_URL_TEST
 npm run db:local:init             # optional: project-local cluster on :5433 using an installed PostgreSQL
 npm run data:validate
 npm run db:migrate && npm run db:seed && npm run db:verify
+npm run build:web                 # builds the React app served by Express
 npm start                         # http://localhost:3000, MCP at /mcp
 npm run smoke:mcp                 # full order over MCP with the official SDK client
 ```
@@ -107,20 +108,27 @@ npm run smoke:mcp                 # full order over MCP with the official SDK cl
 
 ## Results so far
 
-These are **not** the official intent evaluation (that needs the Genie agent, Day 2).
+Day 1 tests and Day 2 official evaluations measure different things. Each official run covers all 40 supplied first turns, with one new account per request. The live run counts a model timeout as a failure even when local rules produce a useful response.
 
 | Check | Result | Date |
 |---|---|---|
-| `npm test` | 71/71 passed | 2026-12-21 |
+| `npm test` | 84/84 passed | 2026-12-21 |
 | Direct-MCP regression suite (no LLM), local server | 82/82 passed, 0 skipped | 2026-12-21 |
 | [Direct MCP on Render](evals/results/regression/render.md) | 82/82 passed, 0 skipped | 2026-12-21 |
 | HTTPS smoke test | 17/17 passed | 2026-12-21 |
-| Official intents end to end through Genie | Not run yet | |
+| [Gemini 3.1 Flash-Lite](evals/results/genie/live.md) | 31/40 passed (77.5%), 0 detected violations | 2026-12-21 |
+| [Local rules only](evals/results/genie/rules.md) | 35/40 passed (87.5%), 0 detected violations | 2026-12-21 |
+
+The live run averaged 2.1 MCP calls and 6.08 seconds per request. Median latency was 1.30 seconds and p95 was 21.15 seconds. Token counts were 7,369 input and 889 output for successful model responses. Billing was unavailable, so cost is unknown. [Failure analysis](docs/day2.md) includes the earlier 21/40 baseline and the search bug it revealed.
+
+Use `npm run eval:genie` for a new live run or `npm run eval:genie -- --rules` to avoid external calls. Both create evaluation records in DATABASE_URL. Use a dedicated seeded local database.
 
 ## Environment
 
 | Variable | Default | Purpose |
 |---|---|---|
+| `GEMINI_API_KEY` | unset | Server only. Without it, the agent uses local rules. |
+| `GEMINI_MODEL` | `gemini-3.1-flash-lite` | Structured intent extraction |
 | `DATABASE_URL` | | PostgreSQL for the app |
 | `DATABASE_URL_TEST` | | Separate database for `npm test` |
 | `DATASET_SOURCE` | `official` | Only `official` is supported; no fallback |

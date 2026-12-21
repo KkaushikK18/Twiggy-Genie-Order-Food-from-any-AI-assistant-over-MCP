@@ -310,3 +310,14 @@ export const idempotencyKeys = pgTable(
   },
   (t) => [primaryKey({ columns: [t.userId, t.scope, t.key] })],
 );
+
+/** One private conversation per account. The revision is a browser compare-and-set. */
+export const genieThreads = pgTable('genie_threads', {
+  userId: uuid('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
+  revision: integer('revision').notNull().default(0),
+  state: jsonb('state').notNull().default({}),
+  busyUntil: ts('busy_until'),
+  lease: uuid('lease'),
+  memory: boolean('memory').notNull().default(true),
+  forgetBefore: ts('forget_before'),
+});

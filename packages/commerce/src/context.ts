@@ -38,7 +38,7 @@ export interface CartEventMessage {
 }
 
 /** Emitted only after the owning transaction committed. */
-export class CommerceEvents extends EventEmitter<{ order: [OrderEventMessage]; cart: [CartEventMessage] }> {}
+export class CommerceEvents extends EventEmitter<{ thread: [{userId:string}]; order: [OrderEventMessage]; cart: [CartEventMessage] }> {}
 
 export interface CommerceContext {
   db: Db;
