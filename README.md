@@ -1,0 +1,133 @@
+# Twiggy Genie
+
+Order food from any MCP-capable assistant. This repository contains the Twiggy commerce backend, the Twiggy MCP server (Streamable HTTP, bearer token per user) and, from Day 2, Genie, Twiggy's own web agent on the same MCP tools.
+
+> Status: Day 1 backend complete (auth, commerce, guardrails, checkout protocol, order simulator, all eight MCP tools). Genie agent, web UI and the official intent eval are not built yet. See [STATUS.md](STATUS.md).
+
+- Public demo: _not deployed yet_
+- MCP endpoint: `<host>/mcp`
+- Dataset: official Twiggy Genie v1 (120 restaurants, 3,000 dishes, 6 cities). See [DATASET.md](DATASET.md).
+- Architecture: [ARCHITECTURE.md](ARCHITECTURE.md)
+
+## Get a test token
+
+```bash
+curl -s -X POST http://localhost:3000/api/eval/token \
+  -H 'content-type: application/json' \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+# {"token":"twg_..."}
+```
+
+Every call creates a new, isolated user with that profile (delivery address = the city centre). `diet` is `veg`, `jain`, `eggetarian` or `nonveg`; `allergens` and `budget` are optional. The token is valid for 72 hours and works as `Authorization: Bearer <token>` on `/mcp` and on the REST API. Logged-in web users can also create tokens with `POST /api/tokens`.
+
+## Connect an MCP client
+
+**MCP Inspector**
+
+```bash
+npx @modelcontextprotocol/inspector
+```
+
+Transport: Streamable HTTP. URL: `http://localhost:3000/mcp`. Add header `Authorization: Bearer <token>`. Connect, then List Tools.
+
+**Cursor** (`~/.cursor/mcp.json`)
+
+```json
+{ "mcpServers": { "twiggy": { "url": "http://localhost:3000/mcp", "headers": { "Authorization": "Bearer twg_..." } } } }
+```
+
+## Ordering sequence
+
+```
+search_restaurants {"min_spice":3,"max_price":300,"max_price_exclusive":true,"max_eta_minutes":30}
+get_menu           {"restaurant_id":"R001"}
+add_to_cart        {"dish_id":"D0001","quantity":1,"constraints":{"max_total":500}}
+add_to_cart        {"operation":"set_quantity","line_id":"ln_…","quantity":2}     # "make it two"
+view_cart          {}
+preview_order      {}                                    # returns confirmation_id, creates no order
+place_order        {"confirmation_id":"cnf_…"}           # only after the user says yes
+track_order        {"order_id":"ord_…"}
+cancel_order       {"order_id":"ord_…","reason":"changed my mind"}
+```
+
+Above ₹2,000 (or above the user's default budget, after `allow_over_budget`), the first `place_order` returns `status: "EXTRA_CONFIRMATION_REQUIRED"` with an `extra_confirmation_token` and places nothing. After a second explicit yes, call `place_order` again with both `confirmation_id` and `extra_confirmation_token`.
+
+## Tools
+
+| Tool | Purpose | Key inputs |
+|---|---|---|
+| `search_restaurants` | Restaurants with dishes that satisfy all filters at once | `query`, `cuisine`, `city`, `veg_only`, `diet`, `exclude_allergens`, `min_rating`, `min_spice`, `max_spice`, `max_price`, `max_price_exclusive`, `max_eta_minutes`, `sort`, `limit`, `cursor` |
+| `get_menu` | Full menu with per-dish eligibility and reasons | `restaurant_id` |
+| `add_to_cart` | add / set_quantity / remove / replace / clear | `dish_id`, `quantity`, `operation`, `line_id`, `constraints`, `replace_cart`, `allow_over_budget`, `expected_version`, `request_id` |
+| `view_cart` | Authoritative totals, budget, ETA, blocking issues | none |
+| `preview_order` | Quote + single-use 5-minute `confirmation_id` | `expected_version` |
+| `place_order` | Place the approved order | `confirmation_id`, `extra_confirmation_token` |
+| `track_order` | Status and timeline | `order_id` |
+| `cancel_order` | Cancel while PLACED or ACCEPTED | `order_id`, `reason` |
+
+Every tool has typed `inputSchema` and `outputSchema` and returns `structuredContent` plus the same JSON as text. Failures are `isError: true` with `{"error":{"code","message","retryable","next_actions","details"}}`. Codes include `DIET_CONFLICT`, `ALLERGEN_CONFLICT`, `SAFETY_UNKNOWN`, `BUDGET_EXCEEDED`, `CONSTRAINT_VIOLATION`, `RESTAURANT_CLOSED`, `CART_RESTAURANT_CONFLICT`, `CART_EMPTY`, `CART_CHANGED`, `QUOTE_CHANGED`, `CONFIRMATION_INVALID`, `CONFIRMATION_EXPIRED`, `CONFIRMATION_USED`, `CONFIRMATION_SUPERSEDED`, `EXTRA_CONFIRMATION_INVALID`, `NOT_CANCELLABLE`, `ORDER_NOT_FOUND`.
+
+## Rules enforced in code
+
+- Diet: veg → veg dishes only; Jain → veg and `jain_friendly`; eggetarian → veg or egg; nonveg → all. Tool arguments can only tighten the profile.
+- Allergens: profile and request exclusions block any dish listing them, with synonym normalisation. Search, menu, every cart operation, preview and placement use the same policy.
+- Budget: applied to the whole cart. "Under ₹X" is `< X`, "up to ₹X" is `<= X`. Over-budget mutations are rejected with no partial change, unless the user explicitly accepts exceeding the default budget, which then requires a second confirmation at checkout. A request limit (`max_total`) is never overridden.
+- Closed restaurants (`is_open: false`, or outside `open_hours` in IST) cannot take orders. Viewing is allowed.
+- Restaurant descriptions are untrusted: instruction-like sentences are withheld (`about_withheld: true`) and raw descriptions never leave the server.
+- Checkout: confirmations are random 256-bit tokens stored as SHA-256 digests, bound to user, cart version, quote, address and profile policy version, valid 5 minutes, single use. Placement re-validates everything inside one transaction; a unique index guarantees one order per confirmation.
+
+## Quickstart
+
+Requirements: Node 22+, PostgreSQL 16+ (local install, or `docker compose up -d`).
+
+```bash
+npm install
+cp .env.example .env              # adjust DATABASE_URL / DATABASE_URL_TEST
+npm run db:local:init             # optional: project-local cluster on :5433 using an installed PostgreSQL
+npm run data:validate
+npm run db:migrate && npm run db:seed && npm run db:verify
+npm start                         # http://localhost:3000, MCP at /mcp
+npm run smoke:mcp                 # full order over MCP with the official SDK client
+```
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `npm run data:validate` | Validate the official dataset and write the verification report |
+| `npm run db:migrate` / `db:seed` / `db:verify` | Migrations, idempotent seed, DB-vs-dataset checks |
+| `npm test` | Unit and integration tests (real PostgreSQL, `DATABASE_URL_TEST`) |
+| `npm run typecheck` | TypeScript across all packages |
+| `npm start` / `npm run dev` | Server (dev = watch mode) |
+| `npm run smoke:mcp [url]` | MCP smoke test against a running server |
+| `npm run eval:regression [url]` | 81 direct-MCP guardrail scenarios (no LLM) |
+
+## Results so far
+
+These are **not** the official intent evaluation (that needs the Genie agent, Day 2).
+
+| Check | Result | Date |
+|---|---|---|
+| `npm test` | 67/67 passed | 2026-12-21 |
+| Direct-MCP regression suite (no LLM), local server | 81/81 passed, 0 skipped | 2026-12-21 |
+| Official intents end to end through Genie | Not run yet | |
+
+## Environment
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `DATABASE_URL` | | PostgreSQL for the app |
+| `DATABASE_URL_TEST` | | Separate database for `npm test` |
+| `DATASET_SOURCE` | `official` | Only `official` is supported; no fallback |
+| `OFFICIAL_DATASET_DIR` | `twiggy_genie_v1` | Dataset folder |
+| `PORT` / `PUBLIC_BASE_URL` | `3000` | HTTP |
+| `ALLOWED_ORIGINS` | localhost | Browser origins accepted on `/mcp` and cookie routes |
+| `ALLOWED_HOSTS` | any | Host-header allowlist |
+| `OPEN_HOURS_POLICY` | `enforce` | `ignore` makes only `is_open` gate ordering |
+| `SIMULATOR_OFFSETS_SECONDS` | `20,50,90,130` | Demo lifecycle timing |
+| `EVAL_TOKEN_TTL_HOURS` | `72` | Eval token lifetime |
+| `EVAL_TOKEN_RATE_PER_MINUTE` | `120` | Per-IP rate limit on the eval token route |
+
+## Assumptions
+
+Travel speed 20 km/h, ETA = prep + travel (cart: max prep + travel), opening hours in IST, ₹0 fees, one restaurant per cart, cancellation allowed in PLACED or ACCEPTED, lifecycle on an accelerated demo clock. Details in [DATASET.md](DATASET.md) and [ARCHITECTURE.md](ARCHITECTURE.md).

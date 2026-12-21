@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.pgdata/
+.env
+.env.local
+*.log
+coverage/
+evals/results/*.jsonl
+!evals/results/.gitkeep
+playwright-report/
+test-results/
+.DS_Store

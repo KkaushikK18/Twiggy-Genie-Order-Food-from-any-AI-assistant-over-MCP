@@ -1,0 +1,15 @@
+# Local PostgreSQL for development. Matches .env.example when you change the port to 5433.
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: twiggy
+      POSTGRES_PASSWORD: twiggy
+      POSTGRES_DB: twiggy
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./scripts/docker-init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+volumes:
+  pgdata:

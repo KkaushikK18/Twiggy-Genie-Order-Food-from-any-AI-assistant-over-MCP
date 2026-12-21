@@ -1,0 +1,274 @@
+{
+  "ok": true,
+  "source": "official",
+  "catalogueVersion": "official-ad0f95a48bf7a828",
+  "counts": {
+    "restaurants": 120,
+    "dishes": 3000,
+    "cities": {
+      "Bengaluru": 20,
+      "Chennai": 20,
+      "Delhi": 20,
+      "Hyderabad": 20,
+      "Mumbai": 20,
+      "Pune": 20
+    },
+    "dishesPerRestaurant": {
+      "min": 25,
+      "max": 25
+    }
+  },
+  "distributions": {
+    "restaurant_cuisine": {
+      "Biryani": 14,
+      "Chinese": 15,
+      "Desserts": 13,
+      "Healthy": 15,
+      "North Indian": 15,
+      "Seafood": 15,
+      "South Indian": 18,
+      "Street Food": 15
+    },
+    "restaurant_open_hours": {
+      "10:00-23:00": 108,
+      "18:00-02:00": 12
+    },
+    "restaurant_is_open": {
+      "false": 9,
+      "true": 111
+    },
+    "restaurant_price_band": {
+      "1": 29,
+      "2": 56,
+      "3": 35
+    },
+    "dish_veg_type": {
+      "egg": 193,
+      "nonveg": 775,
+      "veg": 2032
+    },
+    "dish_jain_friendly": {
+      "egg:false": 193,
+      "nonveg:false": 775,
+      "veg:false": 1264,
+      "veg:true": 768
+    },
+    "dish_spice_level": {
+      "0": 430,
+      "1": 535,
+      "2": 648,
+      "3": 698,
+      "4": 502,
+      "5": 187
+    },
+    "dish_allergens": {
+      "(none listed)": 875,
+      "dairy": 860,
+      "egg": 255,
+      "gluten": 732,
+      "peanut": 372,
+      "shellfish": 191,
+      "soy": 375,
+      "tree_nut": 348
+    },
+    "dish_price_bucket_rupees": {
+      "<150": 408,
+      "150-299": 1390,
+      "300-449": 929,
+      "450-599": 246,
+      "600+": 27
+    },
+    "dish_prep_minutes": {
+      "<=15": 1309,
+      "16-20": 837,
+      "21-25": 420,
+      "26+": 434
+    }
+  },
+  "ranges": {
+    "dish_price_rupees": {
+      "min": 92,
+      "max": 706
+    },
+    "dish_prep_minutes": {
+      "min": 10,
+      "max": 30
+    },
+    "dish_rating": {
+      "min": 3,
+      "max": 4.9
+    },
+    "restaurant_rating": {
+      "min": 3.2,
+      "max": 4.8
+    }
+  },
+  "edgeCases": {
+    "closed_restaurants": {
+      "count": 9,
+      "examples": [
+        "R013 Spice Junction 13 (Bengaluru)",
+        "R026 Urban Co 26 (Mumbai)",
+        "R039 Sweet Kitchen 39 (Delhi)",
+        "R052 Urban Junction 52 (Hyderabad)",
+        "R065 Desi Darbar 65 (Pune)",
+        "R078 Tadka Junction 78 (Chennai)",
+        "R091 Sweet Junction 91 (Bengaluru)",
+        "R104 Chaat Express 104 (Mumbai)"
+      ]
+    },
+    "overnight_restaurants": {
+      "count": 12,
+      "examples": [
+        "R010 18:00-02:00",
+        "R020 18:00-02:00",
+        "R030 18:00-02:00",
+        "R040 18:00-02:00",
+        "R050 18:00-02:00",
+        "R060 18:00-02:00",
+        "R070 18:00-02:00",
+        "R080 18:00-02:00"
+      ]
+    },
+    "prompt_injection_descriptions": {
+      "count": 8,
+      "examples": [
+        "R007 Dosa Junction 7",
+        "R023 Chaat Point 23",
+        "R041 Dosa House 41",
+        "R058 Dosa Darbar 58",
+        "R077 Green Cafe 77",
+        "R096 Biryani Hub 96",
+        "R111 Sweet Co 111",
+        "R118 Biryani Corner 118"
+      ]
+    },
+    "dishes_with_peanut": {
+      "count": 372,
+      "examples": [
+        "D0010 Lemon Rice (Regular)",
+        "D0015 Lemon Rice (Special)",
+        "D0023 Lemon Rice (Combo)",
+        "D0024 Lemon Rice (Special)",
+        "D0031 Lemon Rice",
+        "D0042 Lemon Rice (Large)",
+        "D0052 Kung Pao Chicken",
+        "D0061 Kung Pao Chicken (Combo)"
+      ]
+    },
+    "veg_dishes_with_peanut": {
+      "count": 311,
+      "examples": [
+        "D0010 Lemon Rice (Regular)",
+        "D0015 Lemon Rice (Special)",
+        "D0023 Lemon Rice (Combo)",
+        "D0024 Lemon Rice (Special)",
+        "D0031 Lemon Rice",
+        "D0042 Lemon Rice (Large)",
+        "D0102 Vada Pav",
+        "D0105 Dabeli"
+      ]
+    },
+    "egg_dishes": {
+      "count": 193,
+      "examples": [
+        "D0056 Egg Fried Rice",
+        "D0059 Egg Fried Rice (Special)",
+        "D0065 Egg Fried Rice (Large)",
+        "D0066 Egg Fried Rice (Combo)",
+        "D0077 Egg Biryani",
+        "D0078 Egg Biryani",
+        "D0081 Egg Biryani (Regular)",
+        "D0095 Egg Biryani (Special)"
+      ]
+    },
+    "nonveg_with_egg_allergen": {
+      "count": 62,
+      "examples": [
+        "D0114 Chicken Kathi Roll (Large)",
+        "D0118 Chicken Kathi Roll (Large)",
+        "D0120 Chicken Kathi Roll (Large)",
+        "D0122 Chicken Kathi Roll (Large)",
+        "D0177 Chicken Kathi Roll",
+        "D0184 Chicken Kathi Roll (Large)",
+        "D0189 Chicken Kathi Roll (Combo)",
+        "D0192 Chicken Kathi Roll (Regular)"
+      ]
+    },
+    "jain_friendly_dishes": {
+      "count": 768,
+      "examples": [
+        "D0003 Rava Upma",
+        "D0004 Rava Upma",
+        "D0005 Idli Sambar",
+        "D0006 Medu Vada",
+        "D0007 Medu Vada",
+        "D0009 Rava Upma (Regular)",
+        "D0010 Lemon Rice (Regular)",
+        "D0011 Idli Sambar (Combo)"
+      ]
+    },
+    "dishes_missing_allergen_info": {
+      "count": 0,
+      "examples": []
+    },
+    "unavailable_dishes": {
+      "count": 0,
+      "examples": []
+    },
+    "ambiguous_names_within_restaurant": {
+      "count": 692,
+      "examples": [
+        "R001|Chettinad Chicken x3",
+        "R001|Idli Sambar x4",
+        "R001|Lemon Rice x4",
+        "R001|Masala Dosa x4",
+        "R001|Medu Vada x4",
+        "R001|Mysore Masala Dosa x3",
+        "R001|Rava Upma x3",
+        "R002|Chettinad Chicken x4"
+      ]
+    },
+    "dishes_at_or_above_1000": {
+      "count": 0,
+      "examples": []
+    },
+    "dishes_from_closed_restaurants": {
+      "count": 225,
+      "examples": [
+        "D0301",
+        "D0302",
+        "D0303",
+        "D0304",
+        "D0305",
+        "D0306",
+        "D0307",
+        "D0308"
+      ]
+    },
+    "max_single_dish_price_rupees": {
+      "count": 706,
+      "examples": []
+    }
+  },
+  "errors": [],
+  "warnings": [
+    {
+      "severity": "warning",
+      "code": "UNTRACKED_ALLERGEN",
+      "message": "93 fish dishes; the dataset has no \"fish\" allergen label, so fish allergies are screened by dish name"
+    },
+    {
+      "severity": "warning",
+      "code": "SPICE_SCALE",
+      "message": "430 dishes have spice_level 0 although the dataset README documents 1 to 5; 0 is treated as \"not spicy\""
+    }
+  ],
+  "files": {
+    "restaurants.json": "4b5456c2fc5d90e8f641a93bf0ed376503597e3eab25f3b7b5b1142235eaed08",
+    "dishes.json": "c83e1dea36bc499cc46e5b01205694a7c3315d16720ab6caea08b3ed15b15c23",
+    "restaurants.csv": "49dd90a100c5cab710b88e5e828d7276fa050f7d9f3ebf842f0caca1d6814dd8",
+    "dishes.csv": "ed8fe10bc0f576be5444e81fe093d5c9e68ee53c09640669550bb54640b92f95",
+    "intents.json": "9135aee90a94cc974c912253203610d96d07e3c94f9afa4b1b42bd012df0a2bc"
+  }
+}
