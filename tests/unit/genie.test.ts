@@ -1,0 +1,61 @@
+import { describe, expect, it, vi } from 'vitest';
+import { interpret, normalized, positive } from '../../apps/server/src/genie/language.js';
+
+describe('Genie language boundaries', () => {
+  const parse = (s: string) => interpret(s, {}, () => {});
+  it('bounds the model retry and retains the budget on timeout', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    try {
+      vi.stubEnv('NODE_ENV', 'development');
+      vi.stubEnv('GENIE_MODE', 'live');
+      vi.stubEnv('GEMINI_API_KEY', 'test-only');
+      vi.stubGlobal('fetch', vi.fn().mockRejectedValue(Object.assign(new Error(), { name: 'TimeoutError' })));
+      const emit = vi.fn();
+      const intent = await interpret('show me dosa under 300', {}, emit);
+      expect(timeout.mock.calls).toEqual([[4000], [3000]]);
+      expect(emit).toHaveBeenCalledWith('model.fallback', expect.objectContaining({ reason: 'TimeoutError' }));
+      expect(intent).toMatchObject({
+        action: 'browse',
+        budget: 300,
+        exclusive: true,
+      });
+    } finally {
+      timeout.mockRestore();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
+  it('recognizes Roman Hindi budget, dietary and allergy limits', async () => {
+    expect(await parse('Bhai 300 ke andar kuch teekha veg dikhao, moongfali bilkul nahi')).toMatchObject({
+      action: 'browse',
+      budget: 300,
+      diet: 'veg',
+      minSpice: 3,
+      exclusions: ['moongfali'],
+      hinglish: true,
+    });
+    expect(await parse('do kar do')).toMatchObject({
+      action: 'quantity',
+      quantity: 2,
+    });
+    expect(await parse('kam teekha wala')).toMatchObject({
+      action: 'swap',
+      lessSpicy: true,
+    });
+    expect(await parse('doosra wala')).toMatchObject({
+      action: 'add',
+      index: 2,
+    });
+  });
+  it('keeps negative and mixed utterances out of approval', async () => {
+    for (const text of ['haan lekin ek aur', 'nahi abhi mat karo', 'yes but change it', 'not yet', 'no']) {
+      expect(positive.test(normalized(text))).toBe(false);
+      expect((await parse(text)).action).toBe('reject');
+    }
+  });
+  it('separates ETA minutes from rupee ceilings', async () => {
+    const i = await parse('Show me options within 30 minutes');
+    expect(i.eta).toBe(30);
+    expect(i.budget).toBeUndefined();
+  });
+});

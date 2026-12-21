@@ -5,7 +5,10 @@
 ```mermaid
 flowchart TD
     EXT[External MCP client<br/>Claude / Cursor / Inspector] -->|Bearer token| MCP[/mcp Streamable HTTP<br/>apps/server/src/mcp.ts/]
-    GENIE[Genie agent - Day 2] -->|MCP client, per-user token| MCP
+    WEB -->|Session and streamed chat| GENIE
+    GENIE -->|Message and dish references| MODEL[Gemini]
+    GENIE -->|State and revision lock| DB
+    GENIE[Genie controller] -->|MCP client, per-user token| MCP
     WEB[Web app - Day 2] -->|session cookie| REST[/api REST<br/>apps/server/src/app.ts/]
     MCP --> COM[Commerce engine<br/>packages/commerce]
     REST --> COM
@@ -99,4 +102,5 @@ Haversine distance between restaurant and the user's default address, travel = c
 - The HTTP server defaults to the dataset flag. Optional `OPEN_HOURS_POLICY=enforce` also checks IST hours.
 - Search and delivery use the address city. Other menus are visible with every dish marked ineligible.
 - Untracked allergies block ordering because the catalogue cannot verify absence.
-- Genie agent, web UI, SSE events, memory and bonus features are not implemented yet.
+- [Genie](docs/day2.md) uses one active thread per user. The confirmation secrets and push notifications live in one server process. Restarting safely requires a new preview.
+- Voice dictation depends on browser support. Voice output, shared carts and weather suggestions are pending.

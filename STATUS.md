@@ -1,6 +1,6 @@
 # STATUS
 
-Last updated: 2026-12-21 (end of Phase 0 + Day 1 backend).
+Last updated 2026-12-21. [Day 2 chat with Gemini](https://twiggy-genie-f7qw.onrender.com) is live on Render.
 
 ## Completed
 
@@ -16,7 +16,7 @@ Last updated: 2026-12-21 (end of Phase 0 + Day 1 backend).
 - `POST /api/eval/token`: fresh isolated user per call, returns exactly `{"token":"..."}`, 400 on invalid diet/body, no cookies, `no-store`, rate limited.
 - Commerce: search with combined filters (single dish must satisfy all), menu with per-dish eligibility, cart (add/set_quantity/remove/replace/clear, one restaurant per cart, idempotency keys, expected_version), budget rules, ETA (haversine, 20 km/h), opening hours in IST incl. overnight.
 - Guardrails in code: diet chain, Jain flag, allergen synonyms, unverifiable allergies blocked, partial edits preserve omitted limits, injected descriptions withheld.
-- Checkout: 256-bit single-use confirmation, 5 min, bound to cart version/quote/address/policy version; second confirmation above â‚¹2,000 or over default budget; one order per confirmation under concurrency.
+- Checkout: 256-bit single-use confirmation, 5 min, bound to cart version/quote/address/policy version; second confirmation above Ã¢â€šÂ¹2,000 or over default budget; one order per confirmation under concurrency.
 - Order simulator: persisted lifecycle, worker + catch-up, cancellation in PLACED/ACCEPTED.
 - MCP server at `/mcp`: all eight tools, typed input/output schemas, structuredContent + text, typed errors, per-request bearer auth, server instructions.
 - REST routes over the same functions.
@@ -37,16 +37,20 @@ Last updated: 2026-12-21 (end of Phase 0 + Day 1 backend).
 | `DATASET_SOURCE=synthetic` / missing dir | fail with explicit errors (no fallback) |
 
 GitHub Actions passed on the deployment branch. Inspector CLI verified locally. GUI, Claude Desktop and Cursor were not tested.
-The Render service follows `codex/day1-readiness` for application deployments. Blueprint changes require manual sync.
+The Render service follows `codex/day2-genie-agent` for application deployments. Blueprint changes require manual sync.
 `npm audit` returned zero findings after a scoped esbuild override. Drizzle reported no schema changes.
 
-## Remaining (next: Day 2)
-- Genie agent: LLM adapter, deterministic controller (pending actions, approval only on a new explicit turn), MCP client per user, clarifying questions, multi-turn edits, Hinglish.
-- Minimal web UI: login/onboarding, chat with streaming + tool trace, live cart, confirmation cards.
-- SSE `/api/events` for order and cart updates; preference memory.
-- Official intent eval runner (â‰¥25 of 40, target all 40) with success, violations, tool calls, latency, cost; results in README.
-- Deployment (persistent Node host + managed Postgres), Inspector evidence.
-- Day 3: voice, group orders, time/weather suggestions, premium UI. Day 4: hardening, docs, demo.
+## Day 2 implementation
+
+- [Functional chat](http://localhost:3000), Gemini interpretation and per-user HTTP MCP. PostgreSQL stores the conversation. An explicit new turn authorizes checkout.
+- Signup, preferences, live cart, editable quantities, lower-spice swaps, order tracking and cancellation, streamed tool outcomes, memory opt-out and basic Hinglish.
+- 92 test cases, 17 smoke checks, production web build and TypeScript. See [Day 2 notes](docs/day2.md).
+- Official single-turn evaluations completed. Gemini 33/40, rules-only 35/40. Provider timeouts and impossible matches remain.
+
+## Remaining
+
+- Monitor provider usage and timeouts. Keep the local rules available during outages.
+- Improve model availability and alternative suggestions. Add group ordering, voice output and contextual recommendations. Verify browser speech support, prepare demo and rehearse.
 
 ## Day 1 decisions and evidence
 

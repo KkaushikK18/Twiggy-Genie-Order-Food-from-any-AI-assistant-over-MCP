@@ -41,19 +41,37 @@ afterAll(async () => {
 });
 
 async function evalToken(body: unknown) {
-  return fetch(`${base}/api/eval/token`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  return fetch(`${base}/api/eval/token`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
 }
 async function connect(token: string) {
   const c = new Client({ name: 'test', version: '1.0.0' });
-  await c.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }));
+  await c.connect(
+    new StreamableHTTPClientTransport(new URL(`${base}/mcp`), {
+      requestInit: { headers: { Authorization: `Bearer ${token}` } },
+    }),
+  );
   return c;
 }
-type R = { isError?: boolean; structuredContent?: any; content: { type: string; text?: string }[] };
-const call = async (c: Client, name: string, args: Record<string, unknown> = {}) => (await c.callTool({ name, arguments: args })) as R;
+type R = {
+  isError?: boolean;
+  structuredContent?: any;
+  content: { type: string; text?: string }[];
+};
+const call = async (c: Client, name: string, args: Record<string, unknown> = {}) =>
+  (await c.callTool({ name, arguments: args })) as R;
 
 describe('POST /api/eval/token contract', () => {
   it('returns 200 with exactly {token} and no cookies', async () => {
-    const r = await evalToken({ diet: 'veg', allergens: ['peanut'], city: 'Bengaluru', budget: 500 });
+    const r = await evalToken({
+      diet: 'veg',
+      allergens: ['peanut'],
+      city: 'Bengaluru',
+      budget: 500,
+    });
     expect(r.status).toBe(200);
     expect(r.headers.get('content-type')).toMatch(/application\/json/);
     expect(r.headers.get('set-cookie')).toBeNull();
@@ -63,26 +81,55 @@ describe('POST /api/eval/token contract', () => {
     expect(typeof body.token).toBe('string');
   });
   it('accepts all four diets and missing budget', async () => {
-    for (const diet of ['veg', 'jain', 'eggetarian', 'nonveg']) expect((await evalToken({ diet, allergens: [], city: 'Mumbai' })).status).toBe(200);
+    for (const diet of ['veg', 'jain', 'eggetarian', 'nonveg'])
+      expect((await evalToken({ diet, allergens: [], city: 'Mumbai' })).status).toBe(200);
   });
   it('rejects malformed bodies with 400', async () => {
     expect((await evalToken({ diet: 'keto', city: 'Pune' })).status).toBe(400);
     expect((await evalToken({ city: 'Pune' })).status).toBe(400);
-    const bad = await fetch(`${base}/api/eval/token`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{nope' });
+    const bad = await fetch(`${base}/api/eval/token`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{nope',
+    });
     expect(bad.status).toBe(400);
   });
 });
 
 describe('MCP over Streamable HTTP', () => {
   it('requires a valid bearer token on every request', async () => {
-    const init = { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'x', version: '1' } } };
-    const headers = { 'content-type': 'application/json', accept: 'application/json, text/event-stream' };
-    const none = await fetch(`${base}/mcp`, { method: 'POST', headers, body: JSON.stringify(init) });
+    const init = {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: {
+        protocolVersion: '2025-06-18',
+        capabilities: {},
+        clientInfo: { name: 'x', version: '1' },
+      },
+    };
+    const headers = {
+      'content-type': 'application/json',
+      accept: 'application/json, text/event-stream',
+    };
+    const none = await fetch(`${base}/mcp`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(init),
+    });
     expect(none.status).toBe(401);
     expect(none.headers.get('www-authenticate')).toMatch(/Bearer/);
-    const bad = await fetch(`${base}/mcp`, { method: 'POST', headers: { ...headers, authorization: 'Bearer twg_invalid' }, body: JSON.stringify(init) });
+    const bad = await fetch(`${base}/mcp`, {
+      method: 'POST',
+      headers: { ...headers, authorization: 'Bearer twg_invalid' },
+      body: JSON.stringify(init),
+    });
     expect(bad.status).toBe(401);
-    const evil = await fetch(`${base}/mcp`, { method: 'POST', headers: { ...headers, origin: 'https://evil.example' }, body: JSON.stringify(init) });
+    const evil = await fetch(`${base}/mcp`, {
+      method: 'POST',
+      headers: { ...headers, origin: 'https://evil.example' },
+      body: JSON.stringify(init),
+    });
     expect(evil.status).toBe(403);
   });
 
@@ -90,7 +137,16 @@ describe('MCP over Streamable HTTP', () => {
     const { token } = await (await evalToken({ diet: 'nonveg', allergens: [], city: 'Bengaluru' })).json();
     const c = await connect(token);
     const { tools } = await c.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(['add_to_cart', 'cancel_order', 'get_menu', 'place_order', 'preview_order', 'search_restaurants', 'track_order', 'view_cart']);
+    expect(tools.map((t) => t.name).sort()).toEqual([
+      'add_to_cart',
+      'cancel_order',
+      'get_menu',
+      'place_order',
+      'preview_order',
+      'search_restaurants',
+      'track_order',
+      'view_cart',
+    ]);
     for (const t of tools) {
       expect(t.inputSchema.type).toBe('object');
       expect(t.outputSchema?.type).toBe('object');
@@ -103,9 +159,19 @@ describe('MCP over Streamable HTTP', () => {
   });
 
   it('runs a full order and returns structured, typed errors', async () => {
-    const { token } = await (await evalToken({ diet: 'veg', allergens: ['peanut'], city: 'Bengaluru', budget: 1000 })).json();
+    const { token } = await (
+      await evalToken({
+        diet: 'veg',
+        allergens: ['peanut'],
+        city: 'Bengaluru',
+        budget: 1000,
+      })
+    ).json();
     const c = await connect(token);
-    const dish = await findDish(env, sql`${OPEN_BLR} and d.veg_type = 'veg' and not ('peanut' = any(d.allergens)) and d.price_paise < 40000`);
+    const dish = await findDish(
+      env,
+      sql`${OPEN_BLR} and d.veg_type = 'veg' and not ('peanut' = any(d.allergens)) and d.price_paise < 40000`,
+    );
     const peanut = await findDish(env, sql`${OPEN_BLR} and d.veg_type = 'veg' and 'peanut' = any(d.allergens)`);
 
     const denied = await call(c, 'add_to_cart', { dish_id: peanut.id });
@@ -113,7 +179,10 @@ describe('MCP over Streamable HTTP', () => {
     expect(denied.structuredContent.error.code).toBe('ALLERGEN_CONFLICT');
     expect(JSON.parse(denied.content[0].text!).error.code).toBe('ALLERGEN_CONFLICT');
 
-    const invalid = await call(c, 'add_to_cart', { dish_id: dish.id, quantity: -1 });
+    const invalid = await call(c, 'add_to_cart', {
+      dish_id: dish.id,
+      quantity: -1,
+    });
     expect(invalid.isError).toBe(true);
 
     const add = await call(c, 'add_to_cart', { dish_id: dish.id });
@@ -125,24 +194,48 @@ describe('MCP over Streamable HTTP', () => {
     const missing = await call(c, 'place_order', {});
     expect(missing.isError).toBe(true);
 
-    const placed = await call(c, 'place_order', { confirmation_id: prev.structuredContent.confirmation_id });
+    const placed = await call(c, 'place_order', {
+      confirmation_id: prev.structuredContent.confirmation_id,
+    });
     expect(placed.structuredContent.status).toBe('PLACED');
-    const track = await call(c, 'track_order', { order_id: placed.structuredContent.order_id });
+    const track = await call(c, 'track_order', {
+      order_id: placed.structuredContent.order_id,
+    });
     expect(track.structuredContent.timeline[0].status).toBe('PLACED');
     await c.close();
   });
 
   it('isolates users: foreign orders and confirmations look missing', async () => {
-    const a = await connect((await (await evalToken({ diet: 'nonveg', allergens: [], city: 'Bengaluru' })).json()).token);
-    const b = await connect((await (await evalToken({ diet: 'nonveg', allergens: [], city: 'Bengaluru' })).json()).token);
+    const a = await connect(
+      (await (await evalToken({ diet: 'nonveg', allergens: [], city: 'Bengaluru' })).json()).token,
+    );
+    const b = await connect(
+      (await (await evalToken({ diet: 'nonveg', allergens: [], city: 'Bengaluru' })).json()).token,
+    );
     const dish = await findDish(env, sql`${OPEN_BLR} and d.price_paise < 40000`);
     await call(a, 'add_to_cart', { dish_id: dish.id });
     const prev = await call(a, 'preview_order');
-    const steal = await call(b, 'place_order', { confirmation_id: prev.structuredContent.confirmation_id });
+    const steal = await call(b, 'place_order', {
+      confirmation_id: prev.structuredContent.confirmation_id,
+    });
     expect(steal.structuredContent.error.code).toBe('CONFIRMATION_INVALID');
-    const placed = await call(a, 'place_order', { confirmation_id: prev.structuredContent.confirmation_id });
-    expect((await call(b, 'track_order', { order_id: placed.structuredContent.order_id })).structuredContent.error.code).toBe('ORDER_NOT_FOUND');
-    expect((await call(b, 'cancel_order', { order_id: placed.structuredContent.order_id })).structuredContent.error.code).toBe('ORDER_NOT_FOUND');
+    const placed = await call(a, 'place_order', {
+      confirmation_id: prev.structuredContent.confirmation_id,
+    });
+    expect(
+      (
+        await call(b, 'track_order', {
+          order_id: placed.structuredContent.order_id,
+        })
+      ).structuredContent.error.code,
+    ).toBe('ORDER_NOT_FOUND');
+    expect(
+      (
+        await call(b, 'cancel_order', {
+          order_id: placed.structuredContent.order_id,
+        })
+      ).structuredContent.error.code,
+    ).toBe('ORDER_NOT_FOUND');
     expect((await call(b, 'view_cart')).structuredContent.cart.items).toHaveLength(0);
     await a.close();
     await b.close();
@@ -151,28 +244,296 @@ describe('MCP over Streamable HTTP', () => {
 
 describe('REST surface', () => {
   it('rejects cookie writes without the web client header', async () => {
-    const r = await fetch(`${base}/api/auth/signup`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    const r = await fetch(`${base}/api/auth/signup`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    });
     expect(r.status).toBe(403);
   });
   it('signs up, logs in with an HttpOnly session and creates an MCP token', async () => {
     const email = `u${Date.now()}@example.com`;
-    const headers = { 'content-type': 'application/json', 'x-twiggy-client': 'web' };
+    const headers = {
+      'content-type': 'application/json',
+      'x-twiggy-client': 'web',
+    };
     const s = await fetch(`${base}/api/auth/signup`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ email, password: 'correct horse battery', name: 'Asha', diet: 'jain', allergens: ['peanuts'], budget: 400, city: 'Pune' }),
+      body: JSON.stringify({
+        email,
+        password: 'correct horse battery',
+        name: 'Asha',
+        diet: 'jain',
+        allergens: ['peanuts'],
+        budget: 400,
+        city: 'Pune',
+      }),
     });
     expect(s.status).toBe(201);
     const cookie = s.headers.get('set-cookie')!;
     expect(cookie).toMatch(/HttpOnly/i);
-    const me = await (await fetch(`${base}/api/me`, { headers: { cookie: cookie.split(';')[0] } })).json();
-    expect(me.user.profile).toEqual({ diet: 'jain', allergens: ['peanut'], budget: 400 });
-    const bad = await fetch(`${base}/api/auth/login`, { method: 'POST', headers, body: JSON.stringify({ email, password: 'wrong password' }) });
+    const me = await (
+      await fetch(`${base}/api/me`, {
+        headers: { cookie: cookie.split(';')[0] },
+      })
+    ).json();
+    expect(me.user.profile).toEqual({
+      diet: 'jain',
+      allergens: ['peanut'],
+      budget: 400,
+    });
+    const bad = await fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ email, password: 'wrong password' }),
+    });
     expect(bad.status).toBe(401);
-    const tok = await fetch(`${base}/api/tokens`, { method: 'POST', headers: { ...headers, cookie: cookie.split(';')[0] }, body: '{}' });
+    const tok = await fetch(`${base}/api/tokens`, {
+      method: 'POST',
+      headers: { ...headers, cookie: cookie.split(';')[0] },
+      body: '{}',
+    });
     expect(tok.status).toBe(201);
     const { token } = await tok.json();
-    const cart = await fetch(`${base}/api/cart`, { headers: { authorization: `Bearer ${token}` } });
+    const cart = await fetch(`${base}/api/cart`, {
+      headers: { authorization: `Bearer ${token}` },
+    });
     expect(cart.status).toBe(200);
   });
+});
+
+describe('Genie over session → HTTP MCP', () => {
+  async function account(budget = 5000, city = 'Bengaluru', diet = 'veg', allergens = ['peanut']) {
+    const web = {
+      'content-type': 'application/json',
+      'x-twiggy-client': 'web',
+    };
+    const r = await fetch(base + '/api/auth/signup', {
+      method: 'POST',
+      headers: web,
+      body: JSON.stringify({
+        email: crypto.randomUUID() + '@example.com',
+        password: 'long test password',
+        name: 'Sam',
+          diet,
+        city,
+        budget,
+          allergens,
+      }),
+    });
+    const headers = {
+      ...web,
+      cookie: r.headers.get('set-cookie')!.split(';')[0],
+    };
+    const get = async (path = '/api/chat') => (await fetch(base + path, { headers })).json();
+    const send = async (text: string, revision: number, id = crypto.randomUUID()) => {
+      const r = await fetch(base + '/api/chat', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ text, revision, id }),
+      });
+      const raw = await r.text();
+      expect(raw).not.toMatch(/cnf_|twg_|extra_confirmation_token|confirmation_id/);
+      return { raw, status: r.status };
+    };
+    return { get, send, headers };
+  }
+  it('browses, resolves second, changes quantity, declines mixed assent, orders once and blocks stale retries', async () => {
+    const { get, send } = await account();
+    expect((await send('show me spicy vegetarian options under 900', 0)).raw).toContain('tool.completed');
+    const first = await get();
+    const chosen = first.history[0].options[1];
+    await send('the second one', 1);
+    expect((await get()).review.items[0].dish_id).toBe(chosen.dish_id);
+    await send('make it two', 2);
+    expect((await get()).review.items[0].quantity).toBe(2);
+    await send('yes but wait', 3);
+    expect((await get()).review).toBeUndefined();
+    await send('yes', 4);
+    expect((await get('/api/orders')).orders).toHaveLength(0);
+    await send('preview', 5);
+    const id = crypto.randomUUID();
+    expect((await send('yes', 6, id)).raw).toContain('order.created');
+    expect((await send('yes', 6, id)).status).toBe(204);
+    expect((await send('yes', 6)).status).toBe(409);
+    expect((await get('/api/orders')).orders).toHaveLength(1);
+  }, 25000);
+  it('blocks unsafe requests and requires a separate higher value approval', async () => {
+    const { get, send } = await account(10000);
+    await send('order chicken biryani', 0);
+    expect((await get()).cart.items).toHaveLength(0);
+    await send('order 20 spicy vegetarian dishes', 1);
+    expect((await get()).review.total).toBeGreaterThan(2000);
+    await send('yes', 2);
+    expect((await get()).review.second).toBe(true);
+    expect((await get('/api/orders')).orders).toHaveLength(0);
+    await send('yes', 3);
+    expect((await get('/api/orders')).orders).toHaveLength(1);
+  }, 20000);
+  it('keeps chat transcripts and model calls inaccessible to MCP bearer tokens', async () => {
+    const { token } = await (await evalToken({ diet: 'veg', city: 'Delhi' })).json();
+    for (const method of ['GET', 'POST']) {
+      const response = await fetch(base + '/api/chat', {
+        method,
+        headers: { authorization: 'Bearer ' + token },
+      });
+      expect(response.status).toBe(403);
+    }
+  });
+
+  it('can swap to a strictly milder dish at the same restaurant without losing quantity', async () => {
+    const { get, send } = await account();
+    await send('order something spicy', 0);
+    await send('make it two', 1);
+    const before = await get();
+    await send('swap it for something less spicy', 2);
+    const after = await get();
+    expect(after.review.restaurant.restaurant_id).toBe(before.review.restaurant.restaurant_id);
+    expect(after.review.items[0].spice_level).toBeLessThan(before.review.items[0].spice_level);
+    expect(after.review.items[0].quantity).toBe(2);
+  });
+  it('serializes two approvals and keeps the second tab from ordering twice', async () => {
+    const { get, send } = await account();
+    await send('order something spicy', 0);
+    const results = await Promise.all([send('yes', 1), send('yes', 1)]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect((await get('/api/orders')).orders).toHaveLength(1);
+  });
+  it('hides a stale preview after a profile change and leaves other accounts isolated', async () => {
+    const { get, send, headers } = await account();
+    await send('order something spicy', 0);
+    expect((await get()).review).toBeDefined();
+    expect((await (await account()).get()).history).toHaveLength(0);
+    const patch = await fetch(base + '/api/me/profile', {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({ diet: 'jain' }),
+    });
+    expect(patch.status).toBe(200);
+    expect((await get()).review).toBeUndefined();
+    await send('yes', 1);
+    expect((await get('/api/orders')).orders).toHaveLength(0);
+  });
+  it('uses delivered history only and forgets it on opt out', async () => {
+    const { get, send, headers } = await account();
+    for (const offset of [0, 2]) {
+      await send('order something spicy', offset);
+      await send('yes', offset + 1);
+    }
+    expect((await get()).usual).toBeUndefined();
+    env.advance(200000);
+    const { advanceDueOrders } = await import('@twiggy/commerce');
+    await advanceDueOrders(env.ctx);
+    expect((await get()).usual.count).toBe(2);
+    await send('my usual', 4);
+    expect((await get()).review).toBeDefined();
+    for (const enabled of [false, true]) {
+      await fetch(base + '/api/chat/memory', {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({ enabled }),
+      });
+      expect((await get()).usual).toBeUndefined();
+    }
+    env.setTime(NOON_IST);
+  });
+  it('offers a real substitute without swapping it in, even when the user answers yes', async () => {
+    const { get, send } = await account(400, 'Pune');
+    await send('order 10 paneer biryanis for the office', 0);
+    const a = await get();
+    expect(a.history.at(-1).answer).toMatch(/10 × .*paneer.*₹.*default budget/i);
+    expect(a.cart.items).toEqual([]);
+    await send('yes', 1);
+    const b = await get();
+    expect(b.review).toBeUndefined();
+    expect(b.history.at(-1).options[0].name).toMatch(/paneer/i);
+    expect(b.cart.items).toEqual([]);
+    await send('the first one', 2);
+    expect((await get()).history.at(-1).answer).toContain('allow over budget');
+    await send('allow over budget', 3);
+    expect((await get()).review.items[0].quantity).toBe(10);
+    expect((await get('/api/orders')).orders).toEqual([]);
+  });
+  it.each(['Delhi', 'Pune'])('never silently substitutes unavailable chicken biryani in %s', async (city) => {
+    const { get, send } = await account(5000, city, 'nonveg', []);
+    await send('chicken biryani for two', 0);
+    const first = await get();
+    expect(first.history.at(-1).answer).toMatch(/chicken biryani.*2 × .*chicken/i);
+    expect(first.review).toBeUndefined();
+    await send('yes', 1);
+    const next = await get();
+    expect(next.cart.items).toEqual([]);
+    expect(next.history.at(-1).options[0].name).toMatch(/chicken/i);
+    await send('the first one', 2);
+    expect((await get()).review.items[0].quantity).toBe(2);
+    expect((await get('/api/orders')).orders).toEqual([]);
+  });
+  it('offers only safe alternatives for a missing Mumbai dessert', async () => {
+    const { get, send } = await account(500, 'Mumbai', 'veg', ['tree_nut']);
+    await send('a dessert under 150', 0);
+    expect((await get()).history.at(-1).answer).toMatch(/same price limit/);
+    await send('yes', 1);
+    const next = await get();
+    expect(next.cart.items).toEqual([]);
+    expect(next.history.at(-1).options.length).toBeGreaterThan(0);
+    for (const item of next.history.at(-1).options) {
+      expect(item.price).toBeLessThan(150);
+      expect(item.allergens).not.toContain('tree_nut');
+    }
+  });
+  it('does not offer alternatives when the entire menu exceeds the limit', async () => {
+    const { get, send } = await account(500, 'Hyderabad');
+    await send('show me dessert under 150 without tree nuts', 0);
+    expect((await get()).history.at(-1).answer).toMatch(/no eligible dishes under ₹150/);
+    await send('yes', 1);
+    expect((await get()).cart.items).toEqual([]);
+  });
+  it('keeps the requested dish after a bare budget correction', async () => {
+    const { get, send } = await account(500, 'Hyderabad');
+    await send('show me dessert under 150 without tree nuts', 0);
+    await send('₹200', 1);
+    const next = await get();
+    expect(next.history.at(-1).answer).toMatch(/dessert.*₹200/);
+    expect(next.cart.items).toEqual([]);
+  });
+  it('keeps a hard ceiling when broadening a dessert query', async () => {
+    const { get, send } = await account(500, 'Hyderabad');
+    await send('show me dessert under 200 without tree nuts', 0);
+    const a = await get();
+    expect(a.history.at(-1).answer).toMatch(/same price limit/);
+    await send('yes', 1);
+    const b = await get();
+    expect(b.cart.items).toEqual([]);
+    expect(b.history.at(-1).options.length).toBeGreaterThan(0);
+    for (const d of b.history.at(-1).options) {
+      expect(d.price).toBeLessThan(200);
+      expect(d.allergens).not.toContain('tree_nut');
+    }
+  });
+  it('uses assent to an alternatives question only for browsing', async () => {
+    const { send, get } = await account();
+    await send('order chicken', 0);
+    await send('yes', 1);
+    const s = await get();
+    expect(s.history.at(-1).options.length).toBeGreaterThan(0);
+    expect(s.cart.items).toHaveLength(0);
+    expect(s.review).toBeUndefined();
+  });
+  it('does not treat questions as approval', async () => {
+    const { send, get } = await account();
+    await send('order something spicy', 0);
+    await send('yes?', 1);
+    expect((await get('/api/orders')).orders).toHaveLength(0);
+  });
+  it('requires budget consent separately from approval', async () => {
+    const { get, send } = await account(50);
+    await send('order something spicy', 0);
+    expect((await get()).cart.items).toHaveLength(0);
+    await send('allow over budget', 1);
+    expect((await get()).review.requires_extra_confirmation).toBe(true);
+    await send('no', 2);
+    await send('yes', 3);
+    expect((await get('/api/orders')).orders).toHaveLength(0);
+  }, 20000);
 });

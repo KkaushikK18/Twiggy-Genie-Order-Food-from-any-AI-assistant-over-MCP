@@ -29,6 +29,7 @@ jobs:
       - run: npm ci
       - run: PGPASSWORD=twiggy psql -h localhost -U twiggy -d twiggy -c "create database twiggy_test"
       - run: npm run typecheck
+      - run: npm run build:web
       - run: npm run data:validate
       - run: npm run db:migrate
       - run: npm run db:seed
