@@ -33,7 +33,7 @@ Use the matching Input and Output schemas in [contracts](../packages/contracts/s
 
 ## Hosted verification
 
-The free PostgreSQL instance is scheduled to expire on 2027-01-20 at 06:55 UTC. The Render service automatically deploys application commits on `codex/day1-readiness`. Infrastructure sync is manual. Allow time for startup before the demo. The first deployment took about a minute to migrate, seed, verify and listen.
+The free PostgreSQL instance is scheduled to expire on 2027-01-20 at 06:55 UTC. The Render service automatically deploys application commits on `main`. Infrastructure sync is manual. Allow time for startup before the demo. The first deployment took about a minute to migrate, seed, verify and listen.
 
 On 2026-12-21 the hosted service passed 17 smoke checks and [82 direct MCP scenarios](../evals/results/regression/render.md). The Inspector CLI repeated the D0001 test over HTTPS, tracked and cancelled the simulated order, and verified both error responses below.
 

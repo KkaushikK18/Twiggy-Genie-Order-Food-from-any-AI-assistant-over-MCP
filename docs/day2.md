@@ -42,7 +42,7 @@ Genie checks availability before offering other dishes at a stated price. For ex
 
 ## Hosting
 
-[Day 2 is live](https://twiggy-genie-f7qw.onrender.com) on the existing free Render service using codex/day2-genie-agent. The build includes the web bundle. The service runs migrations at startup and uses a server-side Gemini key. Account and IP limits apply. Check provider quota and usage separately. Free hosting can sleep between requests.
+[Day 2 is live](https://twiggy-genie-f7qw.onrender.com) on the existing free Render service using main. The build includes the web bundle. The service runs migrations at startup and uses a server-side Gemini key. Account and IP limits apply. Check provider quota and usage separately. Free hosting can sleep between requests.
 
 Public HTTPS checks covered readiness, web assets, signup, secure cookies, streamed Gemini and tool events, selecting the second dish, changing quantity, checking for zero orders before confirmation, placing one simulated order, tracking and cancelling it. An initial client connection timed out. The complete retry passed.
 

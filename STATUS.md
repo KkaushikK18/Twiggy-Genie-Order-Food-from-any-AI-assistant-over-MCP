@@ -37,7 +37,7 @@ Last updated 2026-12-21. [Day 2 chat with Gemini](https://twiggy-genie-f7qw.onre
 | `DATASET_SOURCE=synthetic` / missing dir | fail with explicit errors (no fallback) |
 
 GitHub Actions passed on the deployment branch. Inspector CLI verified locally. GUI, Claude Desktop and Cursor were not tested.
-The Render service follows `codex/day2-genie-agent` for application deployments. Blueprint changes require manual sync.
+The Render service follows `main` for application deployments. Blueprint changes require manual sync.
 `npm audit` returned zero findings after a scoped esbuild override. Drizzle reported no schema changes.
 
 ## Day 2 implementation
