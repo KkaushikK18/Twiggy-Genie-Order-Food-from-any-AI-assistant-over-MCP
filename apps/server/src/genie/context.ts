@@ -1,5 +1,33 @@
 import { CITY_CENTRES, normaliseCity, type CityName } from '@twiggy/contracts';
-type Weather = { temperature: number; rain: boolean };
+type Weather = { temperature: number; rain: boolean; forecast?: boolean };
+async function forecast(city: CityName, entry: { until: number }): Promise<Weather | null> {
+  const { lat, lng } = CITY_CENTRES[city];
+  try {
+    const res = await fetch('https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=' + lat + '&lon=' + lng, {
+      headers: {
+        'User-Agent':
+          'TwiggyGenie/1.0 https://github.com/KkaushikK18/Twiggy-Genie-Order-Food-from-any-AI-assistant-over-MCP',
+      },
+      signal: AbortSignal.timeout(3000),
+      redirect: 'error',
+    });
+    if (!res.ok) return null;
+    const now = Date.now();
+    const row = (await res.json()).properties.timeseries.find((x: { time: string }) => {
+      const age = now - Date.parse(x.time);
+      return age >= 0 && age < 3600000;
+    });
+    const t = row?.data.instant.details.air_temperature;
+    const mm = row?.data.next_1_hours?.details.precipitation_amount;
+    if (!Number.isFinite(t) || !Number.isFinite(mm)) return null;
+    const expires = Date.parse(res.headers.get('expires') ?? '');
+    if (Number.isFinite(expires))
+      entry.until = Math.min(Date.parse(row.time) + 3600000, Math.max(entry.until, expires));
+    return { temperature: Math.round(t), rain: mm > 0, forecast: true };
+  } catch {
+    return null;
+  }
+}
 const cache = new Map<CityName, { until: number; value: Promise<Weather | null> }>();
 async function current(city: CityName): Promise<Weather | null> {
   const { lat, lng } = CITY_CENTRES[city];
@@ -27,6 +55,7 @@ export async function mealContext(raw: string, now: Date) {
     const old = cache.get(city);
     if (!old || old.until <= Date.now()) {
       const entry = { until: Date.now() + 600000, value: current(city) };
+      entry.value = entry.value.then((v) => v ?? forecast(city, entry));
       cache.set(city, entry);
       void entry.value.then((v) => {
         if (!v) entry.until = Date.now() + 30000;
@@ -51,7 +80,11 @@ export function describe(now: Date, weather: Weather | null) {
     meal,
     match,
     weather,
-    label: meal + (weather ? ' · ' + weather.temperature + '°C' + (weather.rain ? ' · Rain' : '') : ''),
+    label:
+      meal +
+      (weather
+        ? (weather.forecast ? ' · Forecast ' : ' · ') + weather.temperature + '°C' + (weather.rain ? ' · Rain' : '')
+        : ''),
   };
 }
 export function preferred(name: string, key: string) {

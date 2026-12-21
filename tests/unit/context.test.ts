@@ -29,6 +29,24 @@ describe('time and city recommendations', () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(fetcher.mock.calls[0][0]).toContain('latitude=28.6139');
   });
+  it('identifies an hourly fallback forecast when current conditions fail', async () => {
+    const data = {
+      instant: { details: { air_temperature: 22 } },
+      next_1_hours: { details: { precipitation_amount: 2 } },
+    };
+    const timeseries = [{ time: new Date(Date.now() - 5000).toISOString(), data }];
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockRejectedValueOnce(Error('down'))
+        .mockResolvedValue(Response.json({ properties: { timeseries } })),
+    );
+    expect(await mealContext('Mumbai', hour(16))).toMatchObject({
+      match: 'hot snacks',
+      weather: { forecast: true, temperature: 22 },
+    });
+  });
   it('omits weather when the provider fails', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     expect(await mealContext('Pune', hour(16))).toMatchObject({ weather: null, label: 'Snack time' });

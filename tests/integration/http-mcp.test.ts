@@ -551,6 +551,30 @@ describe('Genie over session → HTTP MCP', () => {
     const group = async () => (await get('/api/group?menu=1')).group;
     return { post, get, group };
   }
+  it('requires consent and bounds audio before dictation', async () => {
+    const { userId } = await signUp(env.ctx, {
+      name: 'Listener',
+      email: crypto.randomUUID() + '@example.com',
+      password: crypto.randomUUID(),
+      city: 'Bengaluru',
+      diet: 'veg',
+    });
+    const session = await createSession(env.ctx, userId);
+    const post = (bytes: number, consent: string) =>
+      fetch(base + '/api/dictation', {
+        method: 'POST',
+        body: Buffer.alloc(bytes),
+        headers: {
+          'content-type': 'application/octet-stream',
+          'x-twiggy-client': 'web',
+          'x-audio-consent': consent,
+          cookie: SESSION_COOKIE + '=' + session.token,
+        },
+      });
+    expect((await post(10000, 'no')).status).toBe(403);
+    expect((await post(100, 'yes')).status).toBe(400);
+    expect((await post(480001, 'yes')).status).toBe(413);
+  });
   async function together() {
     const host = await participant(),
       guest = await participant();

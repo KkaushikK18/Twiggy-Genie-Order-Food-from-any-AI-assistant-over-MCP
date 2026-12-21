@@ -2,7 +2,7 @@
 
 Order food from any MCP-capable assistant. This repository contains the Twiggy commerce backend, the Twiggy MCP server (Streamable HTTP, bearer token per user) and, from Day 2, Genie, Twiggy's own web agent on the same MCP tools.
 
-> **[Try the live Day 2 demo](https://twiggy-genie-f7qw.onrender.com).** Open [Genie](http://localhost:3000) after setup. Create a simulated account, choose a city and set your diet. Try “Show me vegetarian options within 30 minutes”, “The second one”, then “Make it two”. Review the amount before you confirm. See [Day 2 notes](docs/day2.md) for the approval flow, evaluation limits and deployment status.
+> **[Try the live Day 3 demo](https://twiggy-genie-f7qw.onrender.com).** Open [Genie](http://localhost:3000) after setup. Create a simulated account, choose a city and set your diet. Try “Show me vegetarian options within 30 minutes”, “The second one”, then “Make it two”. Review the amount before you confirm. See [Day 2 notes](docs/day2.md) for the approval flow, evaluation limits and deployment status.
 
 - Hosted backend [readiness](https://twiggy-genie-f7qw.onrender.com/readyz) and [MCP endpoint](https://twiggy-genie-f7qw.onrender.com/mcp). Use Streamable HTTP with a bearer token.
 - [Render deployment and browser API contract](docs/day1.md). The free service may take time to wake up.
@@ -106,7 +106,7 @@ npm run smoke:mcp                 # full order over MCP with the official SDK cl
 | `npm run smoke:mcp [url]` | MCP smoke test against a running server |
 | `npm run eval:regression [url]` | 82 direct-MCP guardrail scenarios (no LLM) |
 
-## Day 3 local preview
+## Day 3 shared ordering
 
 Open [the local app](http://localhost:3000) after running the database migration, web build and server. Choose **Group** to start a shared cart. Select **See picks** for city and meal-time recommendations. Use the microphone to dictate a draft or **Read aloud** to hear replies. See the [Day 3 demo and verification notes](docs/day3.md).
 
@@ -116,7 +116,7 @@ Commerce tests and official intent evaluations measure different things. Each of
 
 | Check | Result | Date |
 |---|---|---|
-| `npm test` | 106/106 passed | 2026-12-21 |
+| `npm test` | 108/108 passed | 2026-12-21 |
 | Direct-MCP regression suite (no LLM), local server | 82/82 passed, 0 skipped | 2026-12-21 |
 | [Direct MCP on Render](evals/results/regression/render.md) | 82/82 passed, 0 skipped | 2026-12-21 |
 | HTTPS smoke test | 17/17 passed | 2026-12-21 |
