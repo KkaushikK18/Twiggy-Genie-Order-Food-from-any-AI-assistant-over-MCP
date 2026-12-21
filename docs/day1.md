@@ -31,6 +31,12 @@ Use same-origin requests with cookies and send X-Twiggy-Client set to web on mut
 
 Use the matching Input and Output schemas in [contracts](../packages/contracts/src/tools.ts). Parse failures with ErrorEnvelopeSchema. Keep the returned cart version for expected_version and reuse request_id only on retries of the same mutation. Render totals in INR. A placement result of EXTRA_CONFIRMATION_REQUIRED needs a new user decision. Never display confirmation tokens in chat or logs.
 
+## Hosted verification
+
+The free PostgreSQL instance is scheduled to expire on 2027-01-20 at 06:55 UTC. The Render service automatically deploys application commits on `codex/day1-readiness`. Infrastructure sync is manual. Allow time for startup before the demo. The first deployment took about a minute to migrate, seed, verify and listen.
+
+On 2026-12-21 the hosted service passed 17 smoke checks and [82 direct MCP scenarios](../evals/results/regression/render.md). The Inspector CLI repeated the D0001 test over HTTPS, tracked and cancelled the simulated order, and verified both error responses below.
+
 ## Local Inspector evidence
 
 On 2026-12-21 the official MCP Inspector CLI 2.20.0 used Streamable HTTP at localhost port 3000. A Bengaluru evaluation user added D0001, previewed and placed one simulated order. Reusing that confirmation returned CONFIRMATION_USED. A second user declaring kiwi received SAFETY_UNKNOWN on D0001. No credentials or confirmation IDs are recorded here.

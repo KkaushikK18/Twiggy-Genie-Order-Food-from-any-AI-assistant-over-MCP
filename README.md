@@ -113,6 +113,8 @@ These are **not** the official intent evaluation (that needs the Genie agent, Da
 |---|---|---|
 | `npm test` | 71/71 passed | 2026-12-21 |
 | Direct-MCP regression suite (no LLM), local server | 82/82 passed, 0 skipped | 2026-12-21 |
+| [Direct MCP on Render](evals/results/regression/render.md) | 82/82 passed, 0 skipped | 2026-12-21 |
+| HTTPS smoke test | 17/17 passed | 2026-12-21 |
 | Official intents end to end through Genie | Not run yet | |
 
 ## Environment
