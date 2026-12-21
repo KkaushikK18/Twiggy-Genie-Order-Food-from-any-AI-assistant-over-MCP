@@ -304,7 +304,7 @@ describe('REST surface', () => {
 });
 
 describe('Genie over session → HTTP MCP', () => {
-  async function account(budget = 5000, city = 'Bengaluru') {
+  async function account(budget = 5000, city = 'Bengaluru', diet = 'veg', allergens = ['peanut']) {
     const web = {
       'content-type': 'application/json',
       'x-twiggy-client': 'web',
@@ -316,10 +316,10 @@ describe('Genie over session → HTTP MCP', () => {
         email: crypto.randomUUID() + '@example.com',
         password: 'long test password',
         name: 'Sam',
-        diet: 'veg',
+          diet,
         city,
         budget,
-        allergens: ['peanut'],
+          allergens,
       }),
     });
     const headers = {
@@ -454,6 +454,33 @@ describe('Genie over session → HTTP MCP', () => {
     await send('allow over budget', 3);
     expect((await get()).review.items[0].quantity).toBe(10);
     expect((await get('/api/orders')).orders).toEqual([]);
+  });
+  it.each(['Delhi', 'Pune'])('never silently substitutes unavailable chicken biryani in %s', async (city) => {
+    const { get, send } = await account(5000, city, 'nonveg', []);
+    await send('chicken biryani for two', 0);
+    const first = await get();
+    expect(first.history.at(-1).answer).toMatch(/chicken biryani.*2 × .*chicken/i);
+    expect(first.review).toBeUndefined();
+    await send('yes', 1);
+    const next = await get();
+    expect(next.cart.items).toEqual([]);
+    expect(next.history.at(-1).options[0].name).toMatch(/chicken/i);
+    await send('the first one', 2);
+    expect((await get()).review.items[0].quantity).toBe(2);
+    expect((await get('/api/orders')).orders).toEqual([]);
+  });
+  it('offers only safe alternatives for a missing Mumbai dessert', async () => {
+    const { get, send } = await account(500, 'Mumbai', 'veg', ['tree_nut']);
+    await send('a dessert under 150', 0);
+    expect((await get()).history.at(-1).answer).toMatch(/same price limit/);
+    await send('yes', 1);
+    const next = await get();
+    expect(next.cart.items).toEqual([]);
+    expect(next.history.at(-1).options.length).toBeGreaterThan(0);
+    for (const item of next.history.at(-1).options) {
+      expect(item.price).toBeLessThan(150);
+      expect(item.allergens).not.toContain('tree_nut');
+    }
   });
   it('does not offer alternatives when the entire menu exceeds the limit', async () => {
     const { get, send } = await account(500, 'Hyderabad');

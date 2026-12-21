@@ -1,6 +1,6 @@
 # STATUS
 
-Last updated 2026-12-21. Day 2 chat and Gemini are available locally. The remote deployment still serves Day 1.
+Last updated 2026-12-21. [Day 2 chat with Gemini](https://twiggy-genie-f7qw.onrender.com) is live on Render.
 
 ## Completed
 
@@ -37,19 +37,19 @@ Last updated 2026-12-21. Day 2 chat and Gemini are available locally. The remote
 | `DATASET_SOURCE=synthetic` / missing dir | fail with explicit errors (no fallback) |
 
 GitHub Actions passed on the deployment branch. Inspector CLI verified locally. GUI, Claude Desktop and Cursor were not tested.
-The Render service follows `codex/day1-readiness` for application deployments. Blueprint changes require manual sync.
+The Render service follows `codex/day2-genie-agent` for application deployments. Blueprint changes require manual sync.
 `npm audit` returned zero findings after a scoped esbuild override. Drizzle reported no schema changes.
 
-## Day 2 local implementation
+## Day 2 implementation
 
 - [Functional chat](http://localhost:3000), Gemini interpretation and per-user HTTP MCP. PostgreSQL stores the conversation. An explicit new turn authorizes checkout.
 - Signup, preferences, live cart, editable quantities, lower-spice swaps, order tracking and cancellation, streamed tool outcomes, memory opt-out and basic Hinglish.
-- 84 test cases, 17 smoke checks, production web build and TypeScript. See [Day 2 notes](docs/day2.md).
-- Official single-turn evaluations completed. Gemini 31/40, rules-only 35/40. Provider timeouts and impossible matches remain.
+- 92 test cases, 17 smoke checks, production web build and TypeScript. See [Day 2 notes](docs/day2.md).
+- Official single-turn evaluations completed. Gemini 33/40, rules-only 35/40. Provider timeouts and impossible matches remain.
 
 ## Remaining
 
-- Deploy this branch with the updated web build and a host-managed Gemini secret. Verify streaming over HTTPS.
+- Monitor provider usage and timeouts. Keep the local rules available during outages.
 - Improve model availability and alternative suggestions. Add group ordering, voice output and contextual recommendations. Verify browser speech support, prepare demo and rehearse.
 
 ## Day 1 decisions and evidence

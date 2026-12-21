@@ -2,7 +2,7 @@
 
 Order food from any MCP-capable assistant. This repository contains the Twiggy commerce backend, the Twiggy MCP server (Streamable HTTP, bearer token per user) and, from Day 2, Genie, Twiggy's own web agent on the same MCP tools.
 
-> **Day 2 local demo.** Open [Genie](http://localhost:3000) after setup. Create a simulated account, choose a city and set your diet. Try “Show me vegetarian options within 30 minutes”, “The second one”, then “Make it two”. Review the amount before you confirm. See [Day 2 notes](docs/day2.md) for the approval flow, evaluation limits and deployment status.
+> **[Try the live Day 2 demo](https://twiggy-genie-f7qw.onrender.com).** Open [Genie](http://localhost:3000) after setup. Create a simulated account, choose a city and set your diet. Try “Show me vegetarian options within 30 minutes”, “The second one”, then “Make it two”. Review the amount before you confirm. See [Day 2 notes](docs/day2.md) for the approval flow, evaluation limits and deployment status.
 
 - Hosted backend [readiness](https://twiggy-genie-f7qw.onrender.com/readyz) and [MCP endpoint](https://twiggy-genie-f7qw.onrender.com/mcp). Use Streamable HTTP with a bearer token.
 - [Render deployment and browser API contract](docs/day1.md). The free service may take time to wake up.
@@ -112,14 +112,14 @@ Day 1 tests and Day 2 official evaluations measure different things. Each offici
 
 | Check | Result | Date |
 |---|---|---|
-| `npm test` | 84/84 passed | 2026-12-21 |
+| `npm test` | 92/92 passed | 2026-12-21 |
 | Direct-MCP regression suite (no LLM), local server | 82/82 passed, 0 skipped | 2026-12-21 |
 | [Direct MCP on Render](evals/results/regression/render.md) | 82/82 passed, 0 skipped | 2026-12-21 |
 | HTTPS smoke test | 17/17 passed | 2026-12-21 |
-| [Gemini 3.1 Flash-Lite](evals/results/genie/live.md) | 31/40 passed (77.5%), 0 detected violations | 2026-12-21 |
+| [Gemini 3.1 Flash-Lite](evals/results/genie/live.md) | 33/40 passed (82.5%), 0 detected violations | 2026-12-21 |
 | [Local rules only](evals/results/genie/rules.md) | 35/40 passed (87.5%), 0 detected violations | 2026-12-21 |
 
-The live run averaged 2.1 MCP calls and 6.08 seconds per request. Median latency was 1.30 seconds and p95 was 21.15 seconds. Token counts were 7,369 input and 889 output for successful model responses. Billing was unavailable, so cost is unknown. [Failure analysis](docs/day2.md) includes the earlier 21/40 baseline and the search bug it revealed.
+The live run averaged 2.35 MCP calls and 2.10 seconds per request. Median latency was 1.52 seconds and p95 was 5.52 seconds. Token counts were 8,007 input and 993 output for successful model responses. Billing was unavailable, so cost is unknown. [Failure analysis](docs/day2.md) includes the earlier 21/40 baseline and the search bug it revealed.
 
 Use `npm run eval:genie` for a new live run or `npm run eval:genie -- --rules` to avoid external calls. Both create evaluation records in DATABASE_URL. Use a dedicated seeded local database.
 

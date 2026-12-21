@@ -26,11 +26,11 @@ GET /api/events sends authenticated refresh notifications and heartbeats. Each r
 
 Run `npm run eval:genie` with a seeded DATABASE_URL to test Gemini or append `-- --rules` for the deterministic baseline. The runner starts an isolated loopback server using the normal routes, session identity, actual PostgreSQL, MCP transport and simulator. It creates fresh evaluation users, so use a test database. Calls to Gemini may count against provider quota. No synthetic follow-up approvals are included. Separate integration tests exercise approval, retries, cross-user access, budget overrides, swaps, delivered-order memory and concurrent tabs.
 
-[Initial live run](../evals/results/genie/baseline.md) scored 21/40. A chicken roll from a biryani restaurant matched a chicken biryani query because search combines dish, restaurant and cuisine tokens. The controller now verifies named dish terms and removes generic meal words from model queries. The [second live run](../evals/results/genie/live.md) scored 31/40. These measurements were taken during development on a working tree based on the Day 1 merge. Later changes to UI reconciliation, Hinglish parsing and clarification handling were covered by local tests. The recorded model counts refer to successful structured responses. Timed-out requests may have incurred unreported usage.
+[Initial live run](../evals/results/genie/baseline.md) scored 21/40. A chicken roll from a biryani restaurant matched a chicken biryani query because search combines dish, restaurant and cuisine tokens. The controller now verifies named dish terms and removes generic meal words from model queries. The [second live run](../evals/results/genie/previous.md) scored 31/40. These measurements were taken during development on a working tree based on the Day 1 merge. Later changes to UI reconciliation, Hinglish parsing and clarification handling were covered by local tests. The recorded model counts refer to successful structured responses. Timed-out requests may have incurred unreported usage.
 
 - Cases 5, 15 and 29 could not produce the requested previews. The requested dishes were absent from the eligible catalogue in those cities. The code does not substitute an unrelated dish to force a checkout.
-- Cases 20 and 34 had no eligible dessert below the requested price in Hyderabad.
-- Cases 8, 16, 20, 24 and 28 had no successful model response. They count as failed even when fallback returned usable results. Case 20 overlaps the catalogue group.
+- Cases 20 and 34 had no eligible dessert below the requested price in Mumbai and Hyderabad respectively.
+- In the second run, cases 8, 16, 20, 24 and 28 had no successful model response. They count as failed even when fallback returned usable results. Case 20 overlaps the catalogue group.
 - The [rules-only run](../evals/results/genie/rules.md) passed 35/40. This mode handles a limited vocabulary. The automated checks cover selected observable constraints, not every possible semantic error or follow-up. Cost is unknown.
 - The browser flow was exercised locally at 360, 768 and desktop widths. Refresh during a turn originally exposed an intermediate cart. The final implementation sends a thread-saved notification and refetches while busy. Microphone support and external streaming remain unverified.
 
@@ -42,4 +42,14 @@ Genie checks availability before offering other dishes at a stated price. For ex
 
 ## Hosting
 
-The public Render service still follows the Day 1 branch. Before switching branches, configure the web build from render.yaml, provide GEMINI_API_KEY through host secrets, and set a provider quota. Application rate limits are per account and IP. Apply the new migration before serving traffic. Verify HTTPS, origin and cookie settings, SSE and the authenticated approval flow after deployment. Do not copy a local .env into the web bundle.
+[Day 2 is live](https://twiggy-genie-f7qw.onrender.com) on the existing free Render service using codex/day2-genie-agent. The build includes the web bundle. The service runs migrations at startup and uses a server-side Gemini key. Account and IP limits apply. Check provider quota and usage separately. Free hosting can sleep between requests.
+
+Public HTTPS checks covered readiness, web assets, signup, secure cookies, streamed Gemini and tool events, selecting the second dish, changing quantity, checking for zero orders before confirmation, placing one simulated order, tracking and cancelling it. An initial client connection timed out. The complete retry passed.
+
+## Full rerun on ea4157b
+
+The [live evaluation](../evals/results/genie/live.md) ran locally with real Gemini calls against all 40 supplied prompts. It passed 33/40, with 38 structured responses and zero detected violations. The 95th percentile dropped from 21.15 to 5.52 seconds. The [rules run](../evals/results/genie/rules.md) passed 35/40.
+
+- Cases 5, 15, 20, 29 and 34 still require unavailable menu items. Separate integration tests cover those conversations, including safe alternatives, preserving quantities and prices, and asking for a revised budget.
+- Cases 9 and 12 hit the model deadline. Local parsing met the observable food constraints. Both prompts subsequently passed with Gemini on Render using the original city, diet and allergy settings. These checks do not change the full-run score.
+- All 92 tests and all [82 direct MCP scenarios](../evals/results/regression/latest.md) passed. The automated checks cover selected constraints and cannot establish that every conversation will succeed.
