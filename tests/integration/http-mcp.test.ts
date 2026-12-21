@@ -462,6 +462,14 @@ describe('Genie over session → HTTP MCP', () => {
     await send('yes', 1);
     expect((await get()).cart.items).toEqual([]);
   });
+  it('keeps the requested dish after a bare budget correction', async () => {
+    const { get, send } = await account(500, 'Hyderabad');
+    await send('show me dessert under 150 without tree nuts', 0);
+    await send('₹200', 1);
+    const next = await get();
+    expect(next.history.at(-1).answer).toMatch(/dessert.*₹200/);
+    expect(next.cart.items).toEqual([]);
+  });
   it('keeps a hard ceiling when broadening a dessert query', async () => {
     const { get, send } = await account(500, 'Hyderabad');
     await send('show me dessert under 200 without tree nuts', 0);

@@ -193,7 +193,14 @@ export async function respond(
   }
   const reference = t.match(/^(?:add |the |add the )?(first|second|third|fourth)(?: one)?$/);
   const selection = reference ? ordinals.indexOf(reference[1]) + 1 : 0;
-  let i: Intent = alternative
+  // A price reply changes only the pending search. It never authorizes a purchase.
+  const priceReply = !changed && question?.budget &&
+    t.match(/^(?:(under|below|up to|within|max)\s*)?(?:₹|rs\.?)?\s*(\d{1,6}(?:\.\d{1,2})?)(?: rupees)?$/);
+  const revised = priceReply && Number(priceReply[2]) > 0
+    ? { ...question, action: 'browse' as const, budget: Number(priceReply[2]),
+        exclusive: /^(under|below)$/.test(priceReply[1] ?? '') }
+    : undefined;
+  let i: Intent = revised ?? (alternative
     ? question!
     : selection
       ? { action: 'add', index: selection }
@@ -208,7 +215,7 @@ export async function respond(
             question: question?.action,
           },
           emit,
-        );
+        ));
   if (i.action === 'reject') return 'Okay, no order placed. Your cart is unchanged.';
   if (
     question &&
@@ -420,7 +427,7 @@ export async function respond(
     if (i.query && i.budget) {
       const price = (i.exclusive ? 'under ' : 'up to ') + money(i.budget);
       if (!(await search()).ranked.length) {
-        delete s.question;
+        s.question = { ...i, action: 'clarify', index: undefined };
         return 'I found no eligible dishes ' + price + ' with your current filters. What budget would you like to try?';
       }
       return 'No eligible ' + subject + ' matches ' + price + '. Should I show other dishes at the same price limit?';

@@ -56,7 +56,10 @@ async function gemini(text: string, context: object, emit: Emit, retry = true): 
         }),
       },
     );
-    if (retry && resp.status === 503) return gemini(text, context, emit, false);
+    if (retry && [408, 500, 502, 503, 504].includes(resp.status)) {
+      await resp.body?.cancel();
+      return gemini(text, context, emit, false);
+    }
     if (!resp.ok) {
       emit('model.fallback', { status: resp.status });
       return;

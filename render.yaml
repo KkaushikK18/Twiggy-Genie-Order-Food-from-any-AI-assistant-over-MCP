@@ -1,6 +1,7 @@
 services:
   - type: web
     name: twiggy-genie
+    branch: codex/day2-genie-agent
     runtime: node
     plan: free
     region: singapore
