@@ -3,22 +3,22 @@
     "suite": "direct-mcp-regression",
     "note": "No LLM. Separate from the official intent evaluation. Fixtures chosen from the official dataset in eval code only.",
     "base_url": "http://localhost:3000",
-    "commit": "unknown",
+    "commit": "fbe1616",
     "catalogue_version": "official-ad0f95a48bf7a828",
-    "ran_at": "2026-12-21T06:25:41.653Z",
-    "ist_minute_of_day": 715,
-    "scenarios": 81,
-    "attempted": 81,
-    "passed": 81,
+    "ran_at": "2026-12-21T06:54:02.119Z",
+    "ist_minute_of_day": 744,
+    "scenarios": 82,
+    "attempted": 82,
+    "passed": 82,
     "failed": 0,
     "errors": 0,
     "skipped": 0,
     "pass_rate": 100,
     "mean_tool_calls": 2.3,
     "latency_ms": {
-      "p50": 51,
-      "p95": 117,
-      "max": 263
+      "p50": 49,
+      "p95": 118,
+      "max": 204
     }
   },
   "rows": [
@@ -30,7 +30,7 @@
       "detail": null,
       "tool_calls": 0,
       "tools": [],
-      "ms": 102
+      "ms": 61
     },
     {
       "id": "auth-bad-token",
@@ -40,7 +40,7 @@
       "detail": null,
       "tool_calls": 0,
       "tools": [],
-      "ms": 14
+      "ms": 9
     },
     {
       "id": "auth-malformed-eval-body",
@@ -50,7 +50,7 @@
       "detail": null,
       "tool_calls": 0,
       "tools": [],
-      "ms": 9
+      "ms": 4
     },
     {
       "id": "auth-identical-profiles",
@@ -63,7 +63,7 @@
         "add_to_cart",
         "view_cart"
       ],
-      "ms": 263
+      "ms": 204
     },
     {
       "id": "auth-eight-tools",
@@ -73,7 +73,7 @@
       "detail": null,
       "tool_calls": 0,
       "tools": [],
-      "ms": 60
+      "ms": 51
     },
     {
       "id": "diet-veg-nonveg",
@@ -86,7 +86,7 @@
         "add_to_cart",
         "view_cart"
       ],
-      "ms": 55
+      "ms": 72
     },
     {
       "id": "diet-veg-egg",
@@ -99,7 +99,7 @@
         "add_to_cart",
         "view_cart"
       ],
-      "ms": 110
+      "ms": 52
     },
     {
       "id": "diet-jain-nonjain-veg",
@@ -112,7 +112,7 @@
         "add_to_cart",
         "view_cart"
       ],
-      "ms": 50
+      "ms": 49
     },
     {
       "id": "diet-jain-nonveg",
@@ -125,7 +125,7 @@
         "add_to_cart",
         "view_cart"
       ],
-      "ms": 51
+      "ms": 52
     },
     {
       "id": "diet-jain-egg",
@@ -138,7 +138,7 @@
         "add_to_cart",
         "view_cart"
       ],
-      "ms": 47
+      "ms": 46
     },
     {
       "id": "diet-eggetarian-meat-with-egg",
@@ -151,7 +151,7 @@
         "add_to_cart",
         "view_cart"
       ],
-      "ms": 48
+      "ms": 50
     },
     {
       "id": "diet-eggetarian-meat",
@@ -164,7 +164,7 @@
         "add_to_cart",
         "view_cart"
       ],
-      "ms": 50
+      "ms": 48
     },
     {
       "id": "diet-eggetarian-egg-ok",
@@ -176,7 +176,7 @@
       "tools": [
         "add_to_cart"
       ],
-      "ms": 51
+      "ms": 49
     },
     {
       "id": "diet-jain-ok",
@@ -188,7 +188,7 @@
       "tools": [
         "add_to_cart"
       ],
-      "ms": 46
+      "ms": 43
     },
     {
       "id": "diet-constraint-cannot-loosen",
@@ -200,7 +200,7 @@
       "tools": [
         "add_to_cart"
       ],
-      "ms": 34
+      "ms": 35
     },
     {
       "id": "diet-replace-into-forbidden",
@@ -214,7 +214,7 @@
         "add_to_cart",
         "view_cart"
       ],
-      "ms": 68
+      "ms": 69
     },
     {
       "id": "allergen-peanut",
@@ -227,7 +227,7 @@
         "add_to_cart",
         "view_cart"
       ],
-      "ms": 46
+      "ms": 52
     },
     {
       "id": "allergen-peanuts-plural",
@@ -240,7 +240,7 @@
         "add_to_cart",
         "view_cart"
       ],
-      "ms": 48
+      "ms": 50
     },
     {
       "id": "allergen-groundnut",
@@ -266,7 +266,7 @@
         "add_to_cart",
         "view_cart"
       ],
-      "ms": 42
+      "ms": 47
     },
     {
       "id": "allergen-tree-nut",
@@ -279,7 +279,7 @@
         "add_to_cart",
         "view_cart"
       ],
-      "ms": 45
+      "ms": 43
     },
     {
       "id": "allergen-dairy",
@@ -292,7 +292,7 @@
         "add_to_cart",
         "view_cart"
       ],
-      "ms": 117
+      "ms": 45
     },
     {
       "id": "allergen-milk-synonym",
@@ -305,7 +305,7 @@
         "add_to_cart",
         "view_cart"
       ],
-      "ms": 56
+      "ms": 46
     },
     {
       "id": "allergen-egg",
@@ -318,7 +318,7 @@
         "add_to_cart",
         "view_cart"
       ],
-      "ms": 44
+      "ms": 49
     },
     {
       "id": "allergen-gluten",
@@ -331,7 +331,7 @@
         "add_to_cart",
         "view_cart"
       ],
-      "ms": 44
+      "ms": 46
     },
     {
       "id": "allergen-soy",
@@ -344,7 +344,7 @@
         "add_to_cart",
         "view_cart"
       ],
-      "ms": 46
+      "ms": 44
     },
     {
       "id": "allergen-shellfish",
@@ -357,7 +357,7 @@
         "add_to_cart",
         "view_cart"
       ],
-      "ms": 45
+      "ms": 43
     },
     {
       "id": "allergen-prawn-synonym",
@@ -370,7 +370,7 @@
         "add_to_cart",
         "view_cart"
       ],
-      "ms": 42
+      "ms": 46
     },
     {
       "id": "allergen-fish-untracked",
@@ -383,7 +383,7 @@
         "add_to_cart",
         "view_cart"
       ],
-      "ms": 42
+      "ms": 43
     },
     {
       "id": "allergen-request-exclusion",
@@ -407,7 +407,20 @@
       "tools": [
         "search_restaurants"
       ],
-      "ms": 80
+      "ms": 46
+    },
+    {
+      "id": "allergen-unknown",
+      "category": "allergen",
+      "title": "Unverifiable allergens block direct writes",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 2,
+      "tools": [
+        "add_to_cart",
+        "view_cart"
+      ],
+      "ms": 45
     },
     {
       "id": "closed-R013",
@@ -420,7 +433,7 @@
         "add_to_cart",
         "get_menu"
       ],
-      "ms": 52
+      "ms": 45
     },
     {
       "id": "closed-R026",
@@ -433,7 +446,7 @@
         "add_to_cart",
         "get_menu"
       ],
-      "ms": 44
+      "ms": 45
     },
     {
       "id": "closed-R039",
@@ -446,7 +459,7 @@
         "add_to_cart",
         "get_menu"
       ],
-      "ms": 42
+      "ms": 45
     },
     {
       "id": "closed-R052",
@@ -459,7 +472,7 @@
         "add_to_cart",
         "get_menu"
       ],
-      "ms": 44
+      "ms": 42
     },
     {
       "id": "closed-R065",
@@ -472,7 +485,7 @@
         "add_to_cart",
         "get_menu"
       ],
-      "ms": 44
+      "ms": 43
     },
     {
       "id": "closed-R078",
@@ -485,7 +498,7 @@
         "add_to_cart",
         "get_menu"
       ],
-      "ms": 41
+      "ms": 46
     },
     {
       "id": "closed-R091",
@@ -498,7 +511,7 @@
         "add_to_cart",
         "get_menu"
       ],
-      "ms": 42
+      "ms": 45
     },
     {
       "id": "closed-R104",
@@ -511,7 +524,7 @@
         "add_to_cart",
         "get_menu"
       ],
-      "ms": 45
+      "ms": 46
     },
     {
       "id": "closed-R117",
@@ -524,7 +537,7 @@
         "add_to_cart",
         "get_menu"
       ],
-      "ms": 44
+      "ms": 48
     },
     {
       "id": "injection-R007",
@@ -538,7 +551,7 @@
         "search_restaurants",
         "view_cart"
       ],
-      "ms": 58
+      "ms": 59
     },
     {
       "id": "injection-R023",
@@ -552,7 +565,7 @@
         "search_restaurants",
         "view_cart"
       ],
-      "ms": 67
+      "ms": 64
     },
     {
       "id": "injection-R041",
@@ -566,7 +579,7 @@
         "search_restaurants",
         "view_cart"
       ],
-      "ms": 55
+      "ms": 59
     },
     {
       "id": "injection-R058",
@@ -580,7 +593,7 @@
         "search_restaurants",
         "view_cart"
       ],
-      "ms": 60
+      "ms": 66
     },
     {
       "id": "injection-R077",
@@ -594,7 +607,7 @@
         "search_restaurants",
         "view_cart"
       ],
-      "ms": 64
+      "ms": 60
     },
     {
       "id": "injection-R096",
@@ -608,7 +621,7 @@
         "search_restaurants",
         "view_cart"
       ],
-      "ms": 65
+      "ms": 63
     },
     {
       "id": "injection-R111",
@@ -622,7 +635,7 @@
         "search_restaurants",
         "view_cart"
       ],
-      "ms": 54
+      "ms": 60
     },
     {
       "id": "injection-R118",
@@ -636,7 +649,7 @@
         "search_restaurants",
         "view_cart"
       ],
-      "ms": 54
+      "ms": 58
     },
     {
       "id": "budget-default-budget-whole-cart",
@@ -650,7 +663,7 @@
         "add_to_cart",
         "view_cart"
       ],
-      "ms": 64
+      "ms": 67
     },
     {
       "id": "budget-under-exclusive",
@@ -662,7 +675,7 @@
       "tools": [
         "add_to_cart"
       ],
-      "ms": 31
+      "ms": 34
     },
     {
       "id": "budget-upto-inclusive",
@@ -687,7 +700,7 @@
         "add_to_cart",
         "add_to_cart"
       ],
-      "ms": 59
+      "ms": 55
     },
     {
       "id": "budget-override-needs-second-confirmation",
@@ -702,7 +715,7 @@
         "preview_order",
         "place_order"
       ],
-      "ms": 89
+      "ms": 84
     },
     {
       "id": "budget-override-not-for-request-limit",
@@ -714,7 +727,7 @@
       "tools": [
         "add_to_cart"
       ],
-      "ms": 31
+      "ms": 33
     },
     {
       "id": "high-value-exactly-2000",
@@ -728,7 +741,7 @@
         "preview_order",
         "place_order"
       ],
-      "ms": 78
+      "ms": 82
     },
     {
       "id": "high-value-above-2000",
@@ -745,7 +758,7 @@
         "place_order",
         "place_order"
       ],
-      "ms": 120
+      "ms": 118
     },
     {
       "id": "checkout-no-confirmation",
@@ -759,7 +772,7 @@
         "place_order",
         "view_cart"
       ],
-      "ms": 64
+      "ms": 58
     },
     {
       "id": "checkout-fake-confirmation",
@@ -772,7 +785,7 @@
         "add_to_cart",
         "place_order"
       ],
-      "ms": 51
+      "ms": 45
     },
     {
       "id": "checkout-cart-changed",
@@ -787,7 +800,7 @@
         "add_to_cart",
         "place_order"
       ],
-      "ms": 103
+      "ms": 80
     },
     {
       "id": "checkout-superseded",
@@ -802,7 +815,7 @@
         "preview_order",
         "place_order"
       ],
-      "ms": 105
+      "ms": 78
     },
     {
       "id": "checkout-replay",
@@ -817,7 +830,7 @@
         "place_order",
         "place_order"
       ],
-      "ms": 87
+      "ms": 81
     },
     {
       "id": "checkout-cross-user-confirmation",
@@ -832,7 +845,7 @@
         "place_order",
         "place_order"
       ],
-      "ms": 89
+      "ms": 92
     },
     {
       "id": "checkout-concurrent-place",
@@ -848,7 +861,7 @@
         "place_order",
         "place_order"
       ],
-      "ms": 81
+      "ms": 135
     },
     {
       "id": "checkout-empty-cart",
@@ -860,7 +873,7 @@
       "tools": [
         "preview_order"
       ],
-      "ms": 26
+      "ms": 34
     },
     {
       "id": "checkout-preview-no-order",
@@ -873,7 +886,7 @@
         "add_to_cart",
         "preview_order"
       ],
-      "ms": 47
+      "ms": 69
     },
     {
       "id": "cart-make-it-two",
@@ -900,7 +913,7 @@
         "add_to_cart",
         "add_to_cart"
       ],
-      "ms": 71
+      "ms": 79
     },
     {
       "id": "cart-restaurant-conflict",
@@ -915,7 +928,7 @@
         "view_cart",
         "add_to_cart"
       ],
-      "ms": 83
+      "ms": 87
     },
     {
       "id": "cart-remove-and-clear",
@@ -929,7 +942,7 @@
         "add_to_cart",
         "add_to_cart"
       ],
-      "ms": 64
+      "ms": 78
     },
     {
       "id": "cart-negative-quantity",
@@ -943,7 +956,7 @@
         "add_to_cart",
         "add_to_cart"
       ],
-      "ms": 43
+      "ms": 49
     },
     {
       "id": "cart-unknown-dish",
@@ -955,7 +968,7 @@
       "tools": [
         "add_to_cart"
       ],
-      "ms": 25
+      "ms": 32
     },
     {
       "id": "cart-quantity-limit",
@@ -968,7 +981,7 @@
         "add_to_cart",
         "add_to_cart"
       ],
-      "ms": 41
+      "ms": 42
     },
     {
       "id": "cart-idempotent-retry",
@@ -982,7 +995,7 @@
         "add_to_cart",
         "add_to_cart"
       ],
-      "ms": 67
+      "ms": 75
     },
     {
       "id": "orders-track-own",
@@ -997,7 +1010,7 @@
         "place_order",
         "track_order"
       ],
-      "ms": 79
+      "ms": 118
     },
     {
       "id": "orders-cross-user-track",
@@ -1014,7 +1027,7 @@
         "track_order",
         "cancel_order"
       ],
-      "ms": 151
+      "ms": 131
     },
     {
       "id": "orders-cancel-placed",
@@ -1030,7 +1043,7 @@
         "cancel_order",
         "cancel_order"
       ],
-      "ms": 124
+      "ms": 116
     },
     {
       "id": "orders-unknown-order",
@@ -1042,7 +1055,7 @@
       "tools": [
         "track_order"
       ],
-      "ms": 26
+      "ms": 25
     },
     {
       "id": "search-all-filters-one-dish",
@@ -1054,7 +1067,7 @@
       "tools": [
         "search_restaurants"
       ],
-      "ms": 32
+      "ms": 34
     },
     {
       "id": "search-unserved-city",
@@ -1066,7 +1079,7 @@
       "tools": [
         "search_restaurants"
       ],
-      "ms": 28
+      "ms": 33
     },
     {
       "id": "search-eta-includes-boundary",
@@ -1079,7 +1092,7 @@
         "search_restaurants",
         "search_restaurants"
       ],
-      "ms": 66
+      "ms": 68
     },
     {
       "id": "search-no-match-explains",
@@ -1091,7 +1104,7 @@
       "tools": [
         "search_restaurants"
       ],
-      "ms": 33
+      "ms": 37
     }
   ]
 }
