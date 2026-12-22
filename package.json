@@ -33,7 +33,8 @@
     "build": "npm run build:web",
     "test:e2e": "node scripts/frontend-e2e.mjs",
     "qa:screens": "node scripts/frontend-qa.mjs",
-    "verify:assets": "node scripts/verify-assets.mjs"
+    "verify:assets": "node scripts/verify-assets.mjs",
+    "test:mic": "node scripts/mic-check.mjs"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.1",

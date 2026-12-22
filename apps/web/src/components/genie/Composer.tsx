@@ -35,7 +35,7 @@ export function Composer({ startVoice = false }: { startVoice?: boolean }) {
             <i />
             <i />
           </span>
-          <span className="listening">{voice.transcribing ? 'Transcribing…' : 'Listening'}</span>
+          <span className="listening">{voice.transcribing ? 'Transcribing…' : voice.interim ? `“${voice.interim}”` : 'Listening… speak now'}</span>
           <small>Speech may be processed online. Review the text before sending.</small>
           <button onClick={voice.cancel}>Cancel</button>
         </div>

@@ -24,6 +24,8 @@ export type Meal = {
   match: string;
   label: string;
   weather: { temperature: number; rain: boolean; forecast?: boolean } | null;
+  /** Whether the server can transcribe audio with Gemini. */
+  dictation?: boolean;
 };
 export type Overlay =
   | { kind: 'cart' }

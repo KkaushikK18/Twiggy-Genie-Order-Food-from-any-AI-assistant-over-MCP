@@ -6,6 +6,7 @@ import { rateLimit } from 'express-rate-limit';
 import { apiTokens, profiles, genieThreads as threads } from '@twiggy/db';
 import { mealContext } from './context.js';
 import { usualFor } from './memory.js';
+import { dictationAvailable } from './dictation.js';
 import {
   loadUserContext,
   createApiToken,
@@ -25,7 +26,7 @@ export function installGenie(app: Express, ctx: CommerceContext, auth: RequestHa
     mealContext((await loadUserContext(ctx.db, id)).address?.city ?? '', ctx.now());
   app.get('/api/context', auth, async (req: AuthedRequest, res) => {
     if (req.authVia !== 'session') return res.sendStatus(403);
-    res.set('Cache-Control', 'no-store').json(await contextFor(req.userId!));
+    res.set('Cache-Control', 'no-store').json({ ...(await contextFor(req.userId!)), dictation: dictationAvailable() });
   });
   const secrets = new Map<string, Secret>();
   const key = (id: string) => eq(threads.userId, id);
