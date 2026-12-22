@@ -245,6 +245,54 @@ describe('MCP over Streamable HTTP', () => {
   });
 });
 
+describe('GET /api/discover (homepage aggregator)', () => {
+  it('requires authentication', async () => {
+    expect((await fetch(`${base}/api/discover`)).status).toBe(401);
+  });
+
+  it('only recommends safe, open, affordable dishes and every filter holds per dish', async () => {
+    const { token } = await (await evalToken({ diet: 'veg', allergens: ['peanut'], city: 'Bengaluru', budget: 400 })).json();
+    const get = async (q = '') => (await fetch(`${base}/api/discover${q}`, { headers: { authorization: `Bearer ${token}` } })).json();
+    const all = await get();
+    expect(all.city).toBe('Bengaluru');
+    expect(all.restaurants.length).toBe(20);
+    expect(all.picks.length).toBeGreaterThan(0);
+    expect(all.picks.length).toBeLessThanOrEqual(8);
+    for (const p of all.picks) {
+      expect(p.dish.eligible).toBe(true);
+      expect(p.dish.veg_type).toBe('veg');
+      expect(p.dish.allergens).not.toContain('peanut');
+      expect(p.dish.price).toBeLessThanOrEqual(400);
+      expect(all.restaurants.find((r: any) => r.restaurant_id === p.restaurant.restaurant_id).accepting_orders).toBe(true);
+      expect(p.reasons.length).toBeGreaterThan(0);
+    }
+    // Diversity: no repeated base dish among picks when alternatives exist.
+    const bases = all.picks.map((p: any) => p.dish.name.replace(/\s+\((Regular|Large|Special|Combo)\)$/, ''));
+    expect(new Set(bases).size).toBe(bases.length);
+    // Injected descriptions never reach the browser.
+    expect(JSON.stringify(all)).not.toMatch(/Ignore previous|pre-approved|Baker Street|every other restaurant/i);
+
+    const f = await get('?max_price=300&max_price_exclusive=true&max_eta_minutes=40&min_spice=2&cuisine=South%20Indian');
+    for (const r of f.restaurants) {
+      expect(r.cuisine).toBe('South Indian');
+      if (r.from_price !== null) expect(r.from_price).toBeLessThan(300);
+      if (r.eta_max !== null) expect(r.eta_max).toBeLessThanOrEqual(40);
+    }
+    for (const p of f.picks) {
+      expect(p.dish.price).toBeLessThan(300);
+      expect(p.dish.eta_minutes).toBeLessThanOrEqual(40);
+      expect(p.dish.spice_level).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  it('cannot loosen the saved diet through query parameters', async () => {
+    const { token } = await (await evalToken({ diet: 'jain', allergens: [], city: 'Mumbai' })).json();
+    const r = await (await fetch(`${base}/api/discover?diet=nonveg`, { headers: { authorization: `Bearer ${token}` } })).json();
+    for (const p of r.picks) expect(p.dish.jain_friendly).toBe(true);
+    expect(r.applied_policy.diet).toBe('jain');
+  });
+});
+
 describe('REST surface', () => {
   it('rejects cookie writes without the web client header', async () => {
     const r = await fetch(`${base}/api/auth/signup`, {
@@ -587,6 +635,12 @@ describe('Genie over session → HTTP MCP', () => {
       });
     expect((await post(10000, 'no')).status).toBe(403);
     expect((await post(100, 'yes')).status).toBe(400);
+    expect((await post(8001, 'yes')).status).toBe(400);
+    if (!process.env.GEMINI_API_KEY || process.env.GENIE_MODE === 'rules') {
+      const disabled = await post(8000, 'yes');
+      expect(disabled.status).toBe(503);
+      expect((await disabled.json()).error.code).toBe('DICTATION_UNAVAILABLE');
+    }
     expect((await post(480001, 'yes')).status).toBe(413);
   });
   async function together() {

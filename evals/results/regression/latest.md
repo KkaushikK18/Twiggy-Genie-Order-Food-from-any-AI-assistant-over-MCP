@@ -3,11 +3,11 @@
 This suite calls the MCP server directly with the official SDK client. It is **not** the official intent evaluation.
 
 - suite: direct-mcp-regression
-- base_url: https://twiggy-genie-f7qw.onrender.com
-- commit: ce794a9
+- base_url: http://localhost:3467
+- commit: fe36b3a
 - catalogue_version: official-ad0f95a48bf7a828
-- ran_at: 2026-12-22T05:19:09.937Z
-- ist_minute_of_day: 649
+- ran_at: 2026-12-22T11:20:54.351Z
+- ist_minute_of_day: 1010
 - scenarios: 87
 - attempted: 87
 - passed: 87
@@ -16,7 +16,7 @@ This suite calls the MCP server directly with the official SDK client. It is **n
 - skipped: 0
 - pass_rate: 100
 - mean_tool_calls: 2.2
-- latency_ms: {"p50":716,"p95":1785,"max":10584}
+- latency_ms: {"p50":65,"p95":180,"max":340}
 
 | Category | Scenarios | Pass | Fail/Error | Skipped |
 |---|---:|---:|---:|---:|

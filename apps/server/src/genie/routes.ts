@@ -1,10 +1,12 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { and, eq, sql, lt, or, isNull } from 'drizzle-orm';
 import type { Express, RequestHandler } from 'express';
 import { rateLimit } from 'express-rate-limit';
 
 import { apiTokens, profiles, genieThreads as threads } from '@twiggy/db';
 import { mealContext } from './context.js';
+import { usualFor } from './memory.js';
+import { dictationAvailable } from './dictation.js';
 import {
   loadUserContext,
   createApiToken,
@@ -24,9 +26,11 @@ export function installGenie(app: Express, ctx: CommerceContext, auth: RequestHa
     mealContext((await loadUserContext(ctx.db, id)).address?.city ?? '', ctx.now());
   app.get('/api/context', auth, async (req: AuthedRequest, res) => {
     if (req.authVia !== 'session') return res.sendStatus(403);
-    res.set('Cache-Control', 'no-store').json(await contextFor(req.userId!));
+    res.set('Cache-Control', 'no-store').json({ ...(await contextFor(req.userId!)), dictation: dictationAvailable() });
   });
-  const secrets = new Map<string, Secret>();
+  // Reviews belong to a particular authenticated session, even on a shared account.
+  const sessionKey = (req: AuthedRequest) => createHash('sha256').update(req.cookies[SESSION_COOKIE]).digest('hex');
+  const secrets = new Map<string, Secret & { session: string }>();
   const key = (id: string) => eq(threads.userId, id);
   async function read(id: string) {
     await db.insert(threads).values({ userId: id }).onConflictDoNothing();
@@ -44,21 +48,17 @@ export function installGenie(app: Express, ctx: CommerceContext, auth: RequestHa
       delete state.review;
       delete state.override;
       delete state.question;
-      for (const message of state.history) delete message.options;
+      for (const message of state.history) {
+        delete message.options;
+        delete message.actions;
+      }
       state.policy = policy;
     }
     const secret = secrets.get(id);
     if (!secret || secret.expires <= ctx.now().getTime() || secret.revision !== row.revision) delete state.review;
     return { row, state };
   }
-  async function usual(id: string): Promise<Usual | undefined> {
-    const result =
-      await db.execute(sql`select i.dish_id dish,o.restaurant_id restaurant,max(i.dish_name) as name,count(distinct o.id)::int as count
- from orders o join order_items i on o.id=i.order_id join genie_threads t on t.user_id=o.user_id
- where o.user_id=${id} and o.status='DELIVERED' and t.memory and (t.forget_before is null or o.placed_at>t.forget_before)
- group by i.dish_id,o.restaurant_id having count(distinct o.id)>=2 order by count(distinct o.id) desc,max(o.placed_at) desc limit 1`);
-    return result.rows[0] as Usual | undefined;
-  }
+  const usual = (id: string): Promise<Usual | undefined> => usualFor(db, id);
   app.get('/api/chat', auth, async (req: AuthedRequest, res) => {
     if (req.authVia !== 'session') return res.sendStatus(403);
     const userId = req.userId!;
@@ -71,7 +71,12 @@ export function installGenie(app: Express, ctx: CommerceContext, auth: RequestHa
       cart,
       memory: row.memory,
       busy: !!row.busyUntil && row.busyUntil > new Date(),
-      review: state.cartId === cart.cart_id && state.version === cart.version ? state.review : undefined,
+      review:
+        secrets.get(userId)?.session === sessionKey(req) &&
+        state.cartId === cart.cart_id &&
+        state.version === cart.version
+          ? state.review
+          : undefined,
       usual: favorite && { name: favorite.name, count: favorite.count },
     };
     res.json(snap);
@@ -134,7 +139,9 @@ export function installGenie(app: Express, ctx: CommerceContext, auth: RequestHa
       };
       const tools = new Tools(emit);
       let tokenId: string | undefined, pending: Secret | undefined;
-      const previous = state.review ? secrets.get(userId) : undefined;
+      const session = sessionKey(req);
+      const previous = state.review && secrets.get(userId)?.session === session ? secrets.get(userId) : undefined;
+      if (!previous) delete state.review;
       secrets.delete(userId);
       try {
         emit('turn.started', {});
@@ -157,6 +164,7 @@ export function installGenie(app: Express, ctx: CommerceContext, auth: RequestHa
             ? await contextFor(userId)
             : undefined,
         );
+        if (state.question?.action === 'browse') entry.actions = ['SHOW_ALTERNATIVES'];
       } catch (e) {
         delete state.review;
         pending = undefined;
@@ -176,8 +184,8 @@ export function installGenie(app: Express, ctx: CommerceContext, auth: RequestHa
             .returning({ revision: threads.revision });
           if (saved) {
             if (pending) {
-              secrets.set(userId, pending);
-              const current = pending;
+              const current = { ...pending, session };
+              secrets.set(userId, current);
               setTimeout(
                 () => {
                   if (secrets.get(userId) === current) secrets.delete(userId);

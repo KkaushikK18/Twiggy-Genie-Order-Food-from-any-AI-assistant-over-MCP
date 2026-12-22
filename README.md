@@ -106,6 +106,25 @@ npm run smoke:mcp                 # full order over MCP with the official SDK cl
 | `npm run smoke:mcp [url]` | MCP smoke test against a running server |
 | `npm run eval:regression [url]` | 82 direct-MCP guardrail scenarios (no LLM) |
 
+## Web app
+
+The signed-in home page is a food discovery page ported from the v0 design (`frontend/`, kept as the visual reference): greeting with IST date and meal period, contextual Genie suggestion with weather credit, the 8 catalogue cuisines, filter chips, "Handpicked by Genie", group and voice banners, restaurants near you and mood collections. Genie is available from the search box ("Ask Genie: …"), a floating mascot, a side drawer and a full workspace at `/genie`; all of them share one conversation, one cart and one event stream.
+
+- **One cart.** Manual Add/quantity buttons call `POST /api/cart/items` (the same `mutateCart` behind the MCP `add_to_cart` tool) with `expected_version` and a `request_id`; Genie edits go through its MCP client. Both update the same shared state, so "make it two" in Genie changes the homepage stepper, header bag and drawer.
+- **Checkout is unchanged.** "Review order" sends the existing `preview` turn and the approval card sends a fresh explicit `yes`; the confirmation secret never reaches the browser. Above ₹2,000 (or above the default budget) a visibly different second approval is required.
+- **Discovery** uses one new read-only endpoint, `GET /api/discover`, which runs `searchRestaurants` once (all diet, allergen, price, spice, rating and ETA rules hold per dish) and ranks eligible dishes deterministically (past delivered orders, meal period/weather category, rating, ETA, diversity). No model calls on page load.
+- **Images.** `apps/web/public/{dish,restaurant,category}-images.json` map every dish (3,000), restaurant (120) and cuisine (8) to local WebP files. Covers that show meat or egg are swapped for an eligible dish photo for vegetarian, Jain and eggetarian users. Missing images fall back to a neutral tile, never an unrelated photo.
+- **Routes:** `/`, `/restaurants/:id`, `/genie`, `/orders`, `/orders/:id` (served by the SPA fallback). Group invites keep using `/#join=<token>`.
+
+Verification commands (server running on :3000, local test data only):
+
+```bash
+npm run verify:assets   # every mapping resolves to a file, in public/ and dist/
+npm run test:e2e        # 15 browser checks: auth, filters, manual↔Genie cart, safety, checkout, high value, tracking, mobile
+npm run test:day3       # two-browser group order + voice controls
+npm run qa:screens      # screenshots into qa/screenshots (git-ignored)
+```
+
 ## Day 3 shared ordering
 
 Open [the local app](http://localhost:3000) after running the database migration, web build and server. Choose **Group** to start a shared cart. Select **See picks** for city and meal-time recommendations. Use the microphone to dictate a draft or **Read aloud** to hear replies. See the [Day 3 demo and verification notes](docs/day3.md).
@@ -148,3 +167,16 @@ Use `npm run eval:genie` for a new live run or `npm run eval:genie -- --rules` t
 ## Assumptions
 
 Travel speed 20 km/h, ETA = prep + travel (cart: max prep + travel), opening hours in IST, ₹0 fees, one restaurant per cart, cancellation allowed in PLACED or ACCEPTED, lifecycle on an accelerated demo clock. Details in [DATASET.md](DATASET.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
+
+### Integrated frontend checks
+
+See [frontend integration](FRONTEND_INTEGRATION.md) for the current screens and changes since the Day 3 baseline. Run the browser suites against an isolated local database. They create accounts and simulated orders. Start a built app with GENIE_MODE=rules for deterministic browser tests. Use a separate live-model server for microphone and model checks. Keep all provider credentials on the server.
+
+- npm run verify:assets
+- npm run test:e2e
+- npm run test:day3
+- npm run test:stability
+- npm run qa:screens
+- npm run test:mic (Windows synthetic speech fixture or existing qa/mic-test.wav)
+
+The stability suite covers session transfer, concurrent replacement consent, failed filters, rapid taps, personal and shared ownership, menu grounding and a Hinglish refusal.

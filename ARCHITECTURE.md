@@ -29,6 +29,22 @@ flowchart TD
 
 REST and MCP call the same commerce functions with an authenticated principal (`{ userId }`). The principal always comes from the verified credential, never from tool input.
 
+## Web frontend (apps/web)
+
+React 19 + Vite, plain CSS ported from the v0 export (no Tailwind), lucide icons, locally bundled DM Sans and Plus Jakarta Sans.
+
+| Folder | Contents |
+|---|---|
+| `src/state/AppState.tsx` | The single source of client state: session, chat snapshot (which carries the cart and pending review), orders, group, meal context, one `EventSource('/api/events')` with 15 s polling fallback, overlay coordination, serialized cart mutations, the chat stream reader, toasts and confirm dialogs |
+| `src/state/discovery.tsx` | Homepage filters and their mapping to `search_restaurants` parameters |
+| `src/services/` | Same-origin API client (`x-twiggy-client: web` CSRF header), cached image resolver, tiny history router, formatting |
+| `src/components/` | `navigation` (header, search), `discovery` (home sections, filters), `restaurant`, `dishes`, `cart`, `checkout`, `genie` (drawer, workspace, conversation, composer), `groups`, `orders`, `account`, `shared` (accessible sheet/modal with focus trap and Escape, feedback) |
+| `src/hooks/` | `useDiscover` (abortable, stale-safe), `useVoice` (browser recognition + consent-based Gemini dictation; fills the editable draft only) |
+
+Rules the client keeps: the server cart is authoritative (quantities matched by dish id and line id, never by name); mutations are queued one at a time with the current cart version and an idempotency key; a cart change clears any shown review; Genie and manual checkout share the same server-held approval; restaurant text is rendered as plain text only.
+
+`GET /api/discover` (apps/server/src/discover.ts) is the only backend addition. It is read-only, reuses `searchRestaurants`, `mealContext` and the shared `usualFor` query (extracted from the chat routes), and accepts the same parameters as `GET /api/restaurants`.
+
 ## Trust boundaries
 
 | Boundary | Control |

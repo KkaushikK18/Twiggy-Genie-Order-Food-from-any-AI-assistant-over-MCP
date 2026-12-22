@@ -12,3 +12,11 @@ test-results/
 .DS_Store
 img/
 *.md
+!FRONTEND_INTEGRATION.md
+!FRONTEND_COMPONENT_REQUIREMENTS.md
+qa/
+Twiggy-Category-Thumbnails/
+Twiggy-Dish-Images/
+Twiggy-Restaurant-Covers/
+genie-mascot.png
+frontend/

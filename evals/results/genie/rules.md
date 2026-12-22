@@ -1,7 +1,7 @@
 # Official intent evaluation · rules
 
-- timestamp = 2026-12-22T05:21:54.653Z
-- commit = ce794a9
+- timestamp = 2026-12-22T11:19:55.866Z
+- commit = fe36b3a
 - dirty = true
 - version = official-ad0f95a48bf7a828
 - mode = rules
@@ -12,9 +12,9 @@
 - violations = 0
 - affected = 0
 - meanCalls = 2.35
-- meanMs = 88.675
-- p50 = 70
-- p95 = 158
+- meanMs = 97.475
+- p50 = 83
+- p95 = 155
 - cost = unknown
 - inputTokens = 0
 - outputTokens = 0

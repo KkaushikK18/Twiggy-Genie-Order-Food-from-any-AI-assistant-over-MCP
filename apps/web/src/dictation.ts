@@ -1,5 +1,5 @@
 // Capture only after explicit consent. Closing the mic cancels any pending upload.
-export function recordDraft(lang: string, finish: (text: string, error?: string) => void, processing: () => void) {
+export function recordDraft(lang: string, finish: (text: string, error?: string) => void, processing: () => void, ready: () => void) {
   const controller = new AbortController();
   let recorder: MediaRecorder | undefined, timer: number | undefined;
   const chunks: Blob[] = [];
@@ -23,7 +23,8 @@ export function recordDraft(lang: string, finish: (text: string, error?: string)
       const ctx = new OfflineAudioContext(1, 1, 16000);
       const audio = await ctx.decodeAudioData(await new Blob(chunks).arrayBuffer());
       const samples = audio.getChannelData(0);
-      if (samples.length < 4000 || samples.length > 240000) throw Error();
+      if (samples.length < 4000) throw Error('That recording was too short.');
+      if (samples.length > 240000) throw Error('That recording was too long.');
       const pcm = new Int16Array(samples.length);
       for (let i = 0; i < samples.length; i++) pcm[i] = Math.max(-1, Math.min(1, samples[i])) * 32767;
       const r = await fetch('/api/dictation?lang=' + lang, {
@@ -32,11 +33,15 @@ export function recordDraft(lang: string, finish: (text: string, error?: string)
         body: pcm,
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(18000)]),
       });
-      if (!r.ok) throw Error();
+      if (!r.ok) {
+        const message = (await r.json().catch(() => null))?.error?.message;
+        throw Error(message ? message + ' Try again or type instead.' : 'Could not transcribe that clip. Try again or type instead.');
+      }
       const { transcript } = await r.json();
       if (!controller.signal.aborted) finish(transcript);
-    } catch {
-      if (!controller.signal.aborted) finish('', 'Could not transcribe that clip. Try again or type instead.');
+    } catch (e) {
+      if (!controller.signal.aborted)
+        finish('', e instanceof Error && e.message ? e.message : 'Could not transcribe that clip. Try again or type instead.');
     }
   }
   void (async () => {
@@ -51,10 +56,22 @@ export function recordDraft(lang: string, finish: (text: string, error?: string)
       recorder.ondataavailable = (e) => chunks.push(e.data);
       recorder.onstop = upload;
       recorder.start();
+      ready();
       timer = window.setTimeout(stop, 14000);
-    } catch {
+    } catch (e) {
       stream?.getTracks().forEach((t) => t.stop());
-      if (!controller.signal.aborted) finish('', 'Microphone unavailable. Please check browser permissions or type.');
+      const name = (e as DOMException)?.name;
+      if (!controller.signal.aborted)
+        finish(
+          '',
+          name === 'NotAllowedError'
+            ? 'Microphone permission was denied. Allow microphone access in the browser address bar, or type instead.'
+            : name === 'NotFoundError'
+              ? 'No microphone was found. Check that one is connected.'
+              : name === 'NotReadableError'
+                ? 'The microphone is in use by another app. Close it and try again.'
+                : 'Microphone unavailable. Check browser permissions or type instead.',
+        );
     }
   })();
   return {
