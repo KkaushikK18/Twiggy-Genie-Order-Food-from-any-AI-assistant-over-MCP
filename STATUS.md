@@ -15,8 +15,8 @@ Last updated 2026-12-21. [Day 3 chat with Gemini](https://twiggy-genie-f7qw.onre
 - Auth: signup/login/logout (Argon2id, digest-stored sessions, HttpOnly SameSite cookie, Origin + custom-header CSRF guard), profile edit (bumps policy version, supersedes previews), MCP tokens (create/list/revoke, digest-stored, expiring).
 - `POST /api/eval/token`: fresh isolated user per call, returns exactly `{"token":"..."}`, 400 on invalid diet/body, no cookies, `no-store`, rate limited.
 - Commerce: search with combined filters (single dish must satisfy all), menu with per-dish eligibility, cart (add/set_quantity/remove/replace/clear, one restaurant per cart, idempotency keys, expected_version), budget rules, ETA (haversine, 20 km/h), opening hours in IST incl. overnight.
-- Guardrails in code: diet chain, Jain flag, allergen synonyms, unverifiable allergies blocked, partial edits preserve omitted limits, injected descriptions withheld.
-- Checkout: 256-bit single-use confirmation, 5 min, bound to cart version/quote/address/policy version; second confirmation above Ã¢â€šÂ¹2,000 or over default budget; one order per confirmation under concurrency.
+- Guardrails in code: diet chain, Jain flag, allergen synonyms and typo mapping, untracked allergies screened by name with warnings, partial edits preserve omitted limits, injected descriptions withheld.
+- Checkout: 256-bit single-use confirmation, 5 min, bound to cart version/quote/address/policy version; second confirmation above ₹2,000 or over default budget; one order per confirmation under concurrency.
 - Order simulator: persisted lifecycle, worker + catch-up, cancellation in PLACED/ACCEPTED.
 - MCP server at `/mcp`: all eight tools, typed input/output schemas, structuredContent + text, typed errors, per-request bearer auth, server instructions.
 - REST routes over the same functions.
@@ -61,8 +61,15 @@ The Render service follows `main` for application deployments. Blueprint changes
 ## Day 1 decisions and evidence
 
 - The HTTP simulation uses `is_open` by default. Strict IST hours remain optional.
-- Search and delivery are city-bound. Other menus are viewable only.
+- Search defaults to the delivery city. Cross-city orders are allowed with a distance warning and real ETAs (changed 2026-12-22 so organiser tests using D0001 work from any served city).
 - Default budget overrides require explicit acknowledgement and an extra checkout confirmation. Request ceilings stay hard.
-- MCP Inspector CLI 2.20.0 verified a local D0001 order, denied replay and blocked an unverifiable allergy. See [Day 1 notes](docs/day1.md).
+- MCP Inspector CLI 2.20.0 verified a local D0001 order, denied replay and blocked an unverifiable allergy (behaviour at the time; untracked allergies are now name-screened with warnings). See [Day 1 notes](docs/day1.md).
 - The GitHub repository is public. GitHub reports creation at 2026-12-21 05:30:36 UTC. The exact unlock timestamp was not independently verified.
 - Local PostgreSQL runs on localhost port 5433. Start with `npm run db:local:start` after reboot.
+
+## 2026-12-22 fixes (not yet committed)
+
+- Cross-city ordering allowed with a distance warning; search defaults to the delivery city; ETAs and request ETA limits use the real distance. Unserved-city profiles get `NO_DELIVERY_ADDRESS` on add.
+- Untracked allergies (fish, sesame, mustard, celery, sulphite) and unmapped terms are screened by whole-word dish-name matching. Matches block; other dishes carry a "checked by its name only" warning, and Genie states the caveat. Misspelt allergens map to tracked ones; approximate matches are also kept for name screening.
+- Signup/login rate limit is configurable (`AUTH_RATE_PER_MINUTE`, default 20).
+- Verified locally: typecheck, 116/116 tests, MCP smoke, 87/87 regression scenarios, rules-only official eval 35/40 with 0 violations (not committed as evidence because the tree was dirty).
