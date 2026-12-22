@@ -23,7 +23,11 @@ export async function discover(ctx: CommerceContext, principal: Principal, input
     loadUserContext(ctx.db, principal.userId),
     usualFor(ctx.db, principal.userId),
   ]);
-  const context = await mealContext(user.address?.city ?? '', ctx.now()).catch(() => null);
+  // The provider request still populates the shared cache after the homepage deadline.
+  const context = await Promise.race([
+    mealContext(user.address?.city ?? '', ctx.now()).catch(() => null),
+    new Promise<null>(resolve=>setTimeout(()=>resolve(null),650).unref()),
+  ]);
 
   const restaurants: DiscoverRestaurant[] = search.results.map(({ matching_dishes, matching_dish_count, ...r }) => {
     const etas = matching_dishes.map((d) => d.eta_minutes).filter((e): e is number => e !== null);
@@ -93,6 +97,6 @@ export async function discover(ctx: CommerceContext, principal: Principal, input
     picks: picks.map(({ dish, restaurant, reasons }) => ({ dish, restaurant, reasons })),
     applied_policy: search.applied_policy,
     notes: search.notes,
-    usual: usual ? { dish_id: usual.dish, restaurant_id: usual.restaurant, name: usual.name, count: usual.count } : null,
+    usual: usual && candidates.some(c=>c.dish.dish_id===usual.dish && c.dish.restaurant_id===usual.restaurant) ? { dish_id: usual.dish, restaurant_id: usual.restaurant, name: usual.name, count: usual.count } : null,
   };
 }

@@ -10,18 +10,31 @@ export function useDiscover(filters: Filters, enabled: boolean, reloadKey: unkno
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const seq = useRef(0);
-  const key = JSON.stringify(toSearchParams(filters));
+  const key = JSON.stringify([toSearchParams(filters), reloadKey, enabled, attempt]);
+  const [resolved, setResolved] = useState('');
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      setData(null);
+      return;
+    }
     const id = ++seq.current;
     const controller = new AbortController();
+    setData(null);
     setLoading(true);
     setError('');
-    api<DiscoverResponse>('discover' + query(toSearchParams(filters) as Record<string, string | number | boolean | string[] | undefined>), {
-      signal: controller.signal,
-    })
-      .then((d) => id === seq.current && setData(d))
+    api<DiscoverResponse>(
+      'discover' + query(toSearchParams(filters) as Record<string, string | number | boolean | string[] | undefined>),
+      {
+        signal: controller.signal,
+      },
+    )
+      .then((d) => {
+        if (id === seq.current) {
+          setData(d);
+          setResolved(key);
+        }
+      })
       .catch((e) => {
         if ((e as Error).name !== 'AbortError' && id === seq.current) setError((e as Error).message);
       })
@@ -31,5 +44,10 @@ export function useDiscover(filters: Filters, enabled: boolean, reloadKey: unkno
   }, [key, enabled, attempt, reloadKey]);
 
   const retry = useCallback(() => setAttempt((a) => a + 1), []);
-  return { data, loading, error, retry };
+  return {
+    data: enabled && resolved === key && !error ? data : null,
+    loading: loading || (enabled && !error && resolved !== key),
+    error,
+    retry,
+  };
 }

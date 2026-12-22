@@ -82,7 +82,10 @@ export async function respond(
     return 'Fresh start. Your cart is still available.';
   }
   const assent = positive.test(t) && !input.text.includes('?') && !input.line && input.qty === undefined;
-  const alternative = assent && question?.action === 'browse' && !changed;
+  const alternative = (assent || t === 'show alternatives') && question?.action === 'browse' && !changed;
+  if (t === 'show alternatives' && !alternative) return 'Please repeat your search to see current options.';
+  if (/^(?:ruk ja|ruk jao|abhi nahi|haan lekin|haan par|wait|hold on)\b/.test(t))
+    return 'I paused checkout. Nothing was ordered.';
   if (assent && !alternative) {
     if (!review || !secret || secret.revision !== input.revision || changed)
       return 'There’s no current approval to accept. Ask for a preview first.';
@@ -151,6 +154,7 @@ export async function respond(
     try {
       updated = await tools.call('add_to_cart', {
         ...args,
+        expected_cart_id: cart.cart_id,
         expected_version: cart.version,
         request_id: input.id,
       });
@@ -162,6 +166,7 @@ export async function respond(
         !args.allow_over_budget
       ) {
         s.override = args;
+        exchange.actions = ['ALLOW_OVER_BUDGET'];
         return (
           'That would cost ₹' +
           e.issue.details.resulting_total +
@@ -199,8 +204,77 @@ export async function respond(
       quantity: input.qty || undefined,
     });
   }
+  // A screen reference is explicit. Resolve IDs against the current authenticated
+  // menus. Never trust a screen for pricing, eligibility or approval.
+  const screen = t.match(
+    /^(?:add (?:the )?|the )?(first|second|third|fourth|pehla|dusra|doosra|teesra)(?: dish| one| wala)? (?:shown here|on (?:this|the) (?:page|screen|menu)|on screen|yahan se)$/,
+  );
+  const compare =
+    /^(?:compare these(?: dishes| options)?|which of these is best(?: for me)?|is mein se kya lu|inme se kya lu)$/.test(
+      t,
+    );
+  if (screen || compare) {
+    const pos = screen ? [...ordinals, 'pehla', 'dusra', 'doosra', 'teesra'].indexOf(screen[1]) : 0;
+    const list = input.visible ?? [];
+    const requested = screen ? [list[[0, 1, 2, 3, 0, 1, 1, 2][pos]]].filter(Boolean) : list.slice(0, 4);
+    if (!requested.length) return 'Open the dish list first, or tell me the dish name.';
+    const choices: Offer[] = [];
+    const requestedDiet = s.limits?.diet ?? cart.constraints.diet;
+    const excluded = [...new Set([...cart.constraints.exclude_allergens, ...(s.limits?.exclude_allergens ?? [])])];
+    const warning = new Set<string>();
+    for (const restaurant_id of new Set(requested.map((x) => x.restaurant_id))) {
+      const menu = await tools.call('get_menu', { restaurant_id, eligible_only: true, exclude_allergens: excluded });
+      menu.applied_policy.unverified_allergens.forEach((a) => warning.add(a));
+      if (!menu.restaurant.accepting_orders) continue;
+      for (const d of menu.dishes) {
+        if (
+          (requestedDiet === 'veg' && d.veg_type !== 'veg') ||
+          (requestedDiet === 'jain' && (!d.jain_friendly || d.veg_type !== 'veg')) ||
+          (requestedDiet === 'eggetarian' && d.veg_type === 'nonveg')
+        )
+          continue;
+        const total = cart.total + d.price;
+        if (
+          [cart.constraints, s.limits].some(
+            (c) =>
+              c &&
+              ((c.max_total && (c.max_total_exclusive ? total >= c.max_total : total > c.max_total)) ||
+                (c.max_eta_minutes && (d.eta_minutes === null || d.eta_minutes > c.max_eta_minutes))),
+          )
+        )
+          continue;
+        if (d.eligible && requested.some((x) => x.restaurant_id === restaurant_id && x.dish_id === d.dish_id))
+          choices.push({ ...d, restaurant: menu.restaurant.name });
+      }
+    }
+    if (!choices.length) return 'Those items are unavailable or do not match your profile. Your bag is unchanged.';
+    const caution = warning.size ? 'Name screening only for ' + [...warning].join(', ') + '. ' : '';
+    if (screen && t.startsWith('add ') && !input.text.includes('?'))
+      return edit({ dish_id: choices[0].dish_id, constraints: s.limits }, caution);
+    const ranked = choices
+      .filter(
+        (d) =>
+          (cart.budget_remaining === null || d.price <= cart.budget_remaining) &&
+          (!cart.restaurant || d.restaurant_id === cart.restaurant.restaurant_id),
+      )
+      .sort((a, b) => b.rating - a.rating || a.price - b.price);
+    if (!ranked.length) return 'No match for the current restaurant and remaining budget. Your bag is unchanged.';
+    s.offers = exchange.options = ranked;
+    s.portion = 1;
+    delete s.search;
+    return (
+      caution +
+      'Among the displayed choices, ' +
+      ranked[0].name +
+      ' leads on rating (' +
+      ranked[0].rating +
+      '/5). ' +
+      ranked.map((d) => d.name + ' ' + money(d.price) + ' · spice ' + d.spice_level + '/5').join(' · ')
+    );
+  }
   const reference = t.match(/^(?:add |the |add the )?(first|second|third|fourth)(?: one)?$/);
-  const selection = reference ? ordinals.indexOf(reference[1]) + 1 : 0;
+  const hindiChoice = /^(?:pehla|pehle) wala nahi[n]?,? (?:doosra|dusra)(?: wala)?$/.test(t);
+  const selection = hindiChoice ? 2 : reference ? ordinals.indexOf(reference[1]) + 1 : 0;
   // A price reply changes only the pending search. It never authorizes a purchase.
   const priceReply =
     !changed &&
@@ -261,7 +335,7 @@ export async function respond(
   }
   const followup =
     !!s.search &&
-    /\b(cheaper|also|instead|same|those|these|faster|less spicy|what about|anything else|only|without|under|make that)\b/.test(
+    /\b(cheaper|also|instead|same|those|these|faster|less spicy|what about|anything else|only|without|under|make that|aur|sasta|bina|kam teekha)\b/.test(
       t,
     );
   if (followup && !i.index && ['browse', 'add'].includes(i.action)) {

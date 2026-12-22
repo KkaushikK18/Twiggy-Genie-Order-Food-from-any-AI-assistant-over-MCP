@@ -37,7 +37,12 @@ jobs:
       - run: npm test
       - name: MCP smoke and regression against a live server
         run: |
-          npm start &
+          GENIE_MODE=rules AUTH_RATE_PER_MINUTE=120 npm start &
           for i in $(seq 1 30); do curl -sf localhost:3000/readyz && break; sleep 1; done
           npm run smoke:mcp
           npm run eval:regression
+          npm run verify:assets
+          npx playwright install --with-deps chromium
+          npm run test:e2e
+          npm run test:day3
+          npm run test:stability

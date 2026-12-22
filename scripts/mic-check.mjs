@@ -58,12 +58,12 @@ try {
     await page.getByRole('button', { name: 'Gemini dictation' }).click();
     await page.getByRole('dialog', { name: 'Use Gemini dictation?' }).getByRole('button', { name: 'Record' }).click();
     await page.locator('.listening-bar').waitFor();
-    await page.waitForTimeout(5500);
+    await page.waitForTimeout(7500);
     await page.getByRole('button', { name: 'Stop listening' }).click();
     await page.waitForFunction(() => document.querySelector('[aria-label="Message Genie"]').value.length > 0, null, { timeout: 25000 });
     const text = await input.inputValue();
     assert.match(text, /spicy/i);
-    assert.match(text, /peanut/i);
+    assert.match(text, /(?:no|without)\s+peanuts?/i);
     console.log(`PASS Gemini dictation filled the draft: "${text}"`);
     assert.equal((await (await page.request.get(base + '/api/chat')).json()).history.length, 0, 'voice must never send automatically');
   }

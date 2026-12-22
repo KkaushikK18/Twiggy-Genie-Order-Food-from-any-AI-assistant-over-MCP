@@ -1,5 +1,5 @@
 // Capture only after explicit consent. Closing the mic cancels any pending upload.
-export function recordDraft(lang: string, finish: (text: string, error?: string) => void, processing: () => void) {
+export function recordDraft(lang: string, finish: (text: string, error?: string) => void, processing: () => void, ready: () => void) {
   const controller = new AbortController();
   let recorder: MediaRecorder | undefined, timer: number | undefined;
   const chunks: Blob[] = [];
@@ -56,6 +56,7 @@ export function recordDraft(lang: string, finish: (text: string, error?: string)
       recorder.ondataavailable = (e) => chunks.push(e.data);
       recorder.onstop = upload;
       recorder.start();
+      ready();
       timer = window.setTimeout(stop, 14000);
     } catch (e) {
       stream?.getTracks().forEach((t) => t.stop());

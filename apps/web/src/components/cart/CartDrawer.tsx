@@ -13,13 +13,13 @@ export function CartDrawer() {
   const count = cart?.item_count ?? 0;
   const hostUnlocked = !!group?.host && !group.status && !group.locked;
   const owner = (lineId: string) => {
-    if (!group || group.status) return null;
+    if (!group?.host || group.status) return null;
     const alias = group.items.find((x) => x.line_id === lineId)?.alias;
     const p = group.people.find((x) => x.alias === alias);
     return p ? (p.self ? 'You' : p.name) : null;
   };
   const mine = (lineId: string) => {
-    if (!group || group.status) return true;
+    if (!group?.host || group.status) return true;
     return group.items.find((x) => x.line_id === lineId)?.alias === group.people.find((p) => p.self)?.alias;
   };
 
@@ -99,7 +99,7 @@ export function CartDrawer() {
                   </small>
                 </div>
                 {mine(l.line_id) ? (
-                  <AddControl dish={{ dish_id: l.dish_id, restaurant_id: cart.restaurant?.restaurant_id ?? '', name: l.name, eligible: true }} compact />
+                  <AddControl lineId={l.line_id} dish={{ dish_id: l.dish_id, restaurant_id: cart.restaurant?.restaurant_id ?? '', name: l.name, eligible: true }} compact />
                 ) : (
                   <span className="qty-readonly">× {l.quantity}</span>
                 )}
@@ -154,14 +154,14 @@ export function CartDrawer() {
           >
             {hostUnlocked ? 'Open group to lock' : 'Review order'} <ArrowRight size={16} />
           </button>
-          {(!group || group.status) && (
+          {(!group?.host || group.status) && (
             <button
               className="text-link danger small"
               disabled={genieBusy}
               onClick={async () => {
                 if (!(await confirm({ title: 'Clear your bag?', body: 'This removes every item from your bag.', confirm: 'Clear bag', tone: 'danger' }))) return;
                 try {
-                  await mutate({ operation: 'clear' });
+                  await mutate({ operation: 'clear', expected_version:cart.version, expected_cart_id:cart.cart_id });
                 } catch (e) {
                   toast((e as Error).message, 'error');
                 }

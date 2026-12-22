@@ -9,7 +9,7 @@ export function DishCard({ dish, restaurant, reason, eager = false }: { dish: Di
   const { open } = useApp();
   const label = dish.jain_friendly ? 'Jain-friendly' : dish.spice_level >= 4 ? 'Spicy' : null;
   return (
-    <article className="dish-card">
+    <article className="dish-card" data-menu-dish={dish.dish_id} data-venue={dish.restaurant_id}>
       <button className="dish-photo" onClick={() => open({ kind: 'dish', dish, restaurantName: restaurant })} aria-label={`View ${dish.name} details`}>
         <DishPhoto dishId={dish.dish_id} name={dish.name} eager={eager} decorative />
         {label && <span className="dish-label">{label}</span>}

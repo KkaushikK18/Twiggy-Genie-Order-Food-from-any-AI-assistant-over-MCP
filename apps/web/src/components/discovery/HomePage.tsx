@@ -33,8 +33,8 @@ function PicksSection({ data, loading }: { data: DiscoverResponse | null; loadin
           </div>
         </div>
         <div className="heading-tools">
-          <button className="text-action" onClick={() => askGenie('Show me options')} disabled={!user}>
-            Ask for more <ArrowRight size={15} />
+          <button className="text-action" onClick={() => askGenie(picks.length?'Which of these is best for me?':'Show me options')} disabled={!user}>
+            Compare picks <ArrowRight size={15} />
           </button>
           <button className="round-control" aria-label="Previous picks" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>
             <ArrowLeft size={16} />
@@ -325,10 +325,10 @@ export function SignedOutHome() {
 }
 
 export function HomePage() {
-  const { user } = useApp();
+  const { user,snapshot,meal } = useApp();
   const { filters } = useDiscovery();
   useImageMaps();
-  const reloadKey = user ? JSON.stringify([user.profile, user.address?.city, user.address?.line1]) : '';
+  const reloadKey = user ? JSON.stringify([user.user_id,user.profile,user.address,snapshot?.memory,snapshot?.usual,meal?.match]) : '';
   const { data, loading, error, retry } = useDiscover(filters, !!user, reloadKey);
   return (
     <div className="page-width content" id="home">
@@ -339,7 +339,7 @@ export function HomePage() {
         <SignedOutHome />
       ) : user ? (
         <>
-          <PicksSection data={data} loading={loading} />
+          {!error && <PicksSection data={data} loading={loading} />}
           <Banners />
           <RestaurantsSection data={data} loading={loading} error={error} retry={retry} />
           <Collections data={data} />

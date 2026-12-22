@@ -8,9 +8,11 @@ import { CloseButton, Modal } from '../shared/Overlay.js';
 import { DietMark, DishPhoto, SpiceLevel, Spinner } from '../shared/bits.js';
 
 export function DishModal({ dish, restaurantName }: { dish: DishSummary; restaurantName?: string }) {
-  const { close, addDish, cart, pendingDish, genieBusy, user } = useApp();
+  const { close, addDish, cart, pendingDish, genieBusy, user, group } = useApp();
   const [qty, setQty] = useState(1);
-  const inCart = cart?.items.find((l) => l.dish_id === dish.dish_id)?.quantity ?? 0;
+  const shared=group?.host && !group.status ? group : null;
+  const self=shared?.people.find(p=>p.self)?.alias;
+  const inCart = cart?.items.find(l=>l.dish_id===dish.dish_id && (!shared || shared.items.some(i=>i.line_id===l.line_id && self && i.alias===self)))?.quantity ?? 0;
   const diet = dish.veg_type === 'veg' ? 'Vegetarian' : dish.veg_type === 'egg' ? 'Contains egg' : 'Non-vegetarian';
   return (
     <Modal label={dish.name} onClose={close} className="dish-modal">
@@ -84,7 +86,7 @@ export function DishModal({ dish, restaurantName }: { dish: DishSummary; restaur
             </div>
             <button
               className="checkout-button"
-              disabled={genieBusy || pendingDish === dish.dish_id}
+              disabled={!cart || !!shared?.locked || qty+inCart>50 || genieBusy || pendingDish === dish.dish_id}
               onClick={async () => {
                 if (await addDish(dish, qty)) close();
               }}

@@ -167,3 +167,16 @@ Use `npm run eval:genie` for a new live run or `npm run eval:genie -- --rules` t
 ## Assumptions
 
 Travel speed 20 km/h, ETA = prep + travel (cart: max prep + travel), opening hours in IST, ₹0 fees, one restaurant per cart, cancellation allowed in PLACED or ACCEPTED, lifecycle on an accelerated demo clock. Details in [DATASET.md](DATASET.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
+
+### Integrated frontend checks
+
+See [frontend integration](FRONTEND_INTEGRATION.md) for the current screens and changes since the Day 3 baseline. Run the browser suites against an isolated local database. They create accounts and simulated orders. Start a built app with GENIE_MODE=rules for deterministic browser tests. Use a separate live-model server for microphone and model checks. Keep all provider credentials on the server.
+
+- npm run verify:assets
+- npm run test:e2e
+- npm run test:day3
+- npm run test:stability
+- npm run qa:screens
+- npm run test:mic (Windows synthetic speech fixture or existing qa/mic-test.wav)
+
+The stability suite covers session transfer, concurrent replacement consent, failed filters, rapid taps, personal and shared ownership, menu grounding and a Hinglish refusal.

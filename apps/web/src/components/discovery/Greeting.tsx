@@ -29,7 +29,7 @@ export function Greeting() {
         ? `It’s ${w.temperature}°C in ${city}. Something cool?`
         : w && w.temperature < 18
           ? `It’s ${w.temperature}°C out. Something warm?`
-          : `${meal?.meal ?? mealFor(p.hour)} time${city ? ' in ' + city : ''}. Want a few picks?`;
+          : `${(meal?.meal ?? mealFor(p.hour)).replace(/ time$/i,'')} time${city ? ' in ' + city : ''}. Want a few picks?`;
   return (
     <section className="welcome-row" aria-labelledby="welcome-heading">
       <div>

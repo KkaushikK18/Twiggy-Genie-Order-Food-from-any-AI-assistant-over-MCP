@@ -69,14 +69,15 @@ function Welcome({ compact }: { compact: boolean }) {
 export function Conversation({ compact = false }: { compact?: boolean }) {
   const { snapshot, live, send, genieBusy, orders, close } = useApp();
   const feed = useRef<HTMLDivElement>(null);
+  const follow = useRef(true);
   const history = snapshot?.history ?? [];
   useEffect(() => {
     const el = feed.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (el && follow.current) el.scrollTop = el.scrollHeight;
   }, [history.length, live?.answer, live?.steps.length, snapshot?.review]);
 
   return (
-    <div className="feed" ref={feed} role="log" aria-label="Conversation with Genie" aria-live="polite">
+    <div className="feed" onScroll={e=>{const el=e.currentTarget;follow.current=el.scrollHeight-el.scrollTop-el.clientHeight<80}} ref={feed} role="log" aria-label="Conversation with Genie" aria-live="polite">
       {!history.length && !live && <Welcome compact={compact} />}
       {history.map((e, n) => {
         const last = n === history.length - 1;
@@ -127,11 +128,12 @@ export function Conversation({ compact = false }: { compact?: boolean }) {
                     ))}
                   </div>
                 )}
-                {last && e.answer.includes('allow over budget') && (
+                {last && e.actions?.includes('ALLOW_OVER_BUDGET') && (
                   <button className="genie-chip" disabled={genieBusy} onClick={() => void send('allow over budget')}>
                     Review the higher total
                   </button>
                 )}
+                {last && e.actions?.includes('SHOW_ALTERNATIVES') && <button className="genie-chip" disabled={genieBusy} onClick={()=>void send('show alternatives')}>Show alternatives</button>}
                 {e.order && (
                   <button
                     className="receipt"

@@ -27,7 +27,9 @@ export function Composer({ startVoice = false }: { startVoice?: boolean }) {
           </button>
         </div>
       )}
-      {voice.listening && (
+      {voice.starting && <div role="status">Opening microphone… <button onClick={voice.cancel}>Cancel</button></div>}
+      {draft.length>600 && <div role="alert">Shorten your message to 600 characters. Nothing has been sent.</div>}
+      {voice.listening && !voice.starting && (
         <div className="listening-bar" role="status">
           <span className="wave" aria-hidden="true">
             <i />
@@ -65,12 +67,13 @@ export function Composer({ startVoice = false }: { startVoice?: boolean }) {
         className="compose"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!voice.listening) void send(draft);
+          if (draft.length<=600 && !voice.listening && !voice.transcribing) void send(draft);
         }}
       >
         <input
           ref={input}
           aria-label="Message Genie"
+          onKeyDown={e=>{if(e.nativeEvent.isComposing && e.key==='Enter')e.preventDefault()}}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           maxLength={600}
@@ -86,7 +89,7 @@ export function Composer({ startVoice = false }: { startVoice?: boolean }) {
         >
           {voice.listening ? <Square size={15} /> : <Mic size={16} />}
         </button>
-        <button className="send" aria-label="Send" disabled={genieBusy || voice.listening || !draft.trim()}>
+        <button className="send" aria-label="Send" disabled={genieBusy || voice.listening || voice.transcribing || draft.length>600 || !draft.trim()}>
           <ArrowUp size={17} />
         </button>
       </form>

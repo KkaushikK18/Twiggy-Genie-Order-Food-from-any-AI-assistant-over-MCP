@@ -176,6 +176,7 @@ export const CART_OPERATIONS = ['add', 'set_quantity', 'remove', 'replace', 'cle
 export type CartOperation = (typeof CART_OPERATIONS)[number];
 
 export const AddToCartInput = z.object({
+  expected_cart_id: z.uuid().optional(),
   operation: z
     .enum(CART_OPERATIONS)
     .optional()

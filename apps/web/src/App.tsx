@@ -1,3 +1,4 @@
+import {rupees} from './services/format.js';
 import { useEffect } from 'react';
 import { AppProvider, useApp } from './state/AppState.js';
 import { DiscoveryProvider } from './state/discovery.js';
@@ -59,7 +60,7 @@ function SignInGate() {
 
 function Shell() {
   const route = useRoute();
-  const { user, overlay, offline } = useApp();
+  const { user, overlay, offline,cart,open } = useApp();
   useEffect(() => {
     void loadImageMaps();
   }, []);
@@ -84,19 +85,20 @@ function Shell() {
         {needsUser && user === null ? (
           <SignInGate />
         ) : route.name === 'restaurant' ? (
-          <RestaurantPage id={route.id} />
+          <RestaurantPage key={JSON.stringify([route.id,user])} id={route.id} />
         ) : route.name === 'genie' ? (
           <GenieWorkspace />
         ) : route.name === 'orders' ? (
           user && <OrdersPage />
         ) : route.name === 'order' ? (
-          user && <OrderTracker id={route.id} />
+          user && <OrderTracker key={route.id} id={route.id} />
         ) : (
           <HomePage />
         )}
       </div>
       {route.name !== 'genie' && <Footer />}
-      {!genieOpen && <FloatingGenie />}
+      {!overlay && !!cart?.item_count && route.name==='home' && <button className="mobile-bag" onClick={()=>open({kind:'cart'})}>View bag · {cart.item_count} · {rupees(cart.total)}</button>}
+      {!genieOpen && !overlay && <FloatingGenie />}
       <Overlays />
       <ConfirmDialog />
       <Toasts />

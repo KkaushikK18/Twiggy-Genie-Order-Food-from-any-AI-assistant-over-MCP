@@ -83,7 +83,7 @@ export function GenieWorkspace() {
                 <span>
                   <DietMark vegType={l.veg_type} /> {l.name}
                 </span>
-                <AddControl dish={{ dish_id: l.dish_id, restaurant_id: cart.restaurant?.restaurant_id ?? '', name: l.name, eligible: true }} compact />
+                <AddControl lineId={l.line_id} dish={{ dish_id: l.dish_id, restaurant_id: cart.restaurant?.restaurant_id ?? '', name: l.name, eligible: true }} compact />
                 <b>{rupees(l.line_total)}</b>
               </div>
             ))}

@@ -7,6 +7,15 @@ export const ChatTurn = z
     text: z.string().trim().min(1).max(600),
     cartVersion: z.number().int().optional(),
     cartId: z.string().optional(),
+    visible: z
+      .array(
+        z
+          .object({ restaurant_id: z.string().regex(/^R[0-9]{1,12}$/), dish_id: z.string().regex(/^D[0-9]{1,12}$/) })
+          .strict(),
+      )
+      .min(1)
+      .max(25)
+      .optional(),
     line: z.string().max(80).optional(),
     qty: z.number().int().min(0).max(50).optional(),
   })
@@ -20,6 +29,7 @@ export type Exchange = {
   text: string;
   answer: string;
   tools: Trace[];
+  actions?: ('ALLOW_OVER_BUDGET' | 'SHOW_ALTERNATIVES')[];
   options?: Offer[];
   order?: string;
   mode?: string;

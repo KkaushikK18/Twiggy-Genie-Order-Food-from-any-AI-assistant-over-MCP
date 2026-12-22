@@ -22,7 +22,7 @@ export function RestaurantPage({ id }: { id: string }) {
   useEffect(() => {
     if (!user) return;
     const controller = new AbortController();
-    setError('');
+    setError(''); setMenu(null);
     api<GetMenuOutput>(`restaurants/${encodeURIComponent(id)}/menu`, { signal: controller.signal })
       .then(setMenu)
       .catch((e) => (e as Error).name !== 'AbortError' && setError((e as Error).message));
@@ -104,7 +104,7 @@ export function RestaurantPage({ id }: { id: string }) {
                 <button
                   className="genie-chip"
                   onClick={() => {
-                    setDraft(`Show me options from ${r.name}`);
+                    setDraft('Which of these is best for me?');
                     open({ kind: 'genie' });
                   }}
                 >
@@ -150,7 +150,7 @@ export function RestaurantPage({ id }: { id: string }) {
           ) : (
             <div className="menu-grid">
               {dishes.map((d) => (
-                <article key={d.dish_id} className={`menu-item ${d.eligible ? '' : 'ineligible'}`}>
+                <article data-menu-dish={d.dish_id} data-venue={d.restaurant_id} key={d.dish_id} className={`menu-item ${d.eligible ? '' : 'ineligible'}`}>
                   <div className="menu-copy">
                     <div className="menu-name">
                       <DietMark vegType={d.veg_type} />

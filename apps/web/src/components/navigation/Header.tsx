@@ -61,7 +61,7 @@ function LocationMenu() {
         className="location-button"
         aria-haspopup="menu"
         aria-expanded={pop.open}
-        disabled={busy}
+        disabled={busy || (!!user && !cart)}
         onClick={() => (user ? pop.setOpen(!pop.open) : openOverlay({ kind: 'auth', mode: 'signup' }))}
         aria-label={city ? `Delivering to ${line ? line + ', ' : ''}${city}. Change city` : 'Choose delivery city'}
       >

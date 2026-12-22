@@ -34,6 +34,7 @@
     "test:e2e": "node scripts/frontend-e2e.mjs",
     "qa:screens": "node scripts/frontend-qa.mjs",
     "verify:assets": "node scripts/verify-assets.mjs",
+    "test:stability": "node scripts/frontend-stability.mjs",
     "test:mic": "node scripts/mic-check.mjs"
   },
   "dependencies": {

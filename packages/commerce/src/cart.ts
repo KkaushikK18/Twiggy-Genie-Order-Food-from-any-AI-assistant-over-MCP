@@ -288,6 +288,8 @@ export async function mutateCart(ctx: CommerceContext, principal: Principal, inp
         );
       if (prior[0]) return { output: prior[0].response as AddToCartOutput, changed: false, cartId: cart.id };
     }
+    if (input.expected_cart_id && input.expected_cart_id !== cart.id)
+      throw new CommerceError('VERSION_CONFLICT', 'This bag was replaced. Review your current bag.');
     if (input.expected_version !== undefined && input.expected_version !== cart.version)
       throw new CommerceError('VERSION_CONFLICT', `Cart is at version ${cart.version}, not ${input.expected_version}. Review the cart again.`, {
         current_version: cart.version,

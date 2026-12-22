@@ -42,6 +42,9 @@ export function CheckoutReview({ review: r }: { review: Review }) {
             <b>{rupees(l.line_total)}</b>
           </div>
         ))}
+        <div className="row"><span>Subtotal</span><b>{rupees(r.subtotal)}</b></div>
+        <div className="row"><span>Delivery fee</span><b>{rupees(r.delivery_fee)}</b></div>
+        <div className="row"><span>Taxes</span><b>{rupees(r.taxes)}</b></div>
         <div className="row total">
           <span>Total payable</span>
           <b>{rupees(r.total)}</b>

@@ -8,10 +8,12 @@ const START_TIMEOUT_MS = 4000;
 const MAX_LISTEN_MS = 15000;
 
 const RECOGNITION_ERRORS: Record<string, string> = {
-  'not-allowed': 'Microphone permission was denied. Allow microphone access in the browser address bar, or type instead.',
+  'not-allowed':
+    'Microphone permission was denied. Allow microphone access in the browser address bar, or type instead.',
   'service-not-allowed': 'This browser blocks its built-in speech service. Try Chrome or Edge, or type instead.',
   'audio-capture': 'No microphone was found. Check that one is connected and not used by another app.',
-  network: 'This browser could not reach its online speech service (Brave, some VPNs and firewalls block it). Try Chrome or Edge, or type instead.',
+  network:
+    'This browser could not reach its online speech service (Brave, some VPNs and firewalls block it). Try Chrome or Edge, or type instead.',
   'language-not-supported': 'This language is not supported by the browser speech service. Try English · IN.',
   'no-speech': 'No speech was heard. Try again a little closer to the microphone.',
 };
@@ -23,6 +25,7 @@ const RECOGNITION_ERRORS: Record<string, string> = {
  */
 export function useVoice() {
   const { lang, setDraft, setIssue, silence, confirm, meal } = useApp();
+  const [starting, setStarting] = useState(false);
   const [listening, setListening] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
   const [alternate, setAlternate] = useState(false);
@@ -30,7 +33,7 @@ export function useVoice() {
   const mic = useRef<{ stop: () => void; abort: () => void } | null>(null);
   const timers = useRef<number[]>([]);
   // The server reports whether cloud dictation is configured; undefined while loading.
-  const cloudAvailable = meal?.dictation !== false;
+  const cloudAvailable = meal?.dictation === true;
   const cloudRef = useRef(cloudAvailable);
   cloudRef.current = cloudAvailable;
 
@@ -46,7 +49,10 @@ export function useVoice() {
     [],
   );
 
-  const append = (t: string) => setDraft((old) => (old + ' ' + t).trim().slice(0, 600));
+  const append = (t: string) => {
+    setDraft((old) => (old + ' ' + t).trim());
+    setIssue('Check the transcript, especially allergies, quantities and words like “no”, before sending.');
+  };
   const fallbackHint = () => (cloudRef.current ? ' You can use Gemini dictation instead.' : '');
 
   async function cloud() {
@@ -60,17 +66,20 @@ export function useVoice() {
     silence();
     setIssue('');
     setInterim('');
+    setStarting(true);
     setListening(true);
     mic.current = recordDraft(
       lang,
       (draft, message) => {
         mic.current = null;
+        setStarting(false);
         setListening(false);
         setTranscribing(false);
         if (message) setIssue(message);
         if (draft) append(draft);
       },
       () => setTranscribing(true),
+      () => setStarting(false),
     );
   }
 
@@ -82,7 +91,10 @@ export function useVoice() {
     const Speech = (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition;
     if (!Speech) {
       setAlternate(true);
-      setIssue('Voice input isn’t built into this browser.' + (cloudAvailable ? ' Use Gemini dictation or type your request.' : ' Please type your request.'));
+      setIssue(
+        'Voice input isn’t built into this browser.' +
+          (cloudAvailable ? ' Use Gemini dictation or type your request.' : ' Please type your request.'),
+      );
       return;
     }
     const rec = new Speech();
@@ -134,7 +146,10 @@ export function useVoice() {
       failed = true;
       if (e.error === 'aborted') return;
       setAlternate(true);
-      setIssue((RECOGNITION_ERRORS[e.error] ?? 'Speech recognition failed.') + (e.error === 'not-allowed' || e.error === 'audio-capture' ? '' : fallbackHint()));
+      setIssue(
+        (RECOGNITION_ERRORS[e.error] ?? 'Speech recognition failed.') +
+          (e.error === 'not-allowed' || e.error === 'audio-capture' ? '' : fallbackHint()),
+      );
     };
     try {
       rec.start();
@@ -145,7 +160,10 @@ export function useVoice() {
           if (started || mic.current !== rec) return;
           failed = true;
           setAlternate(true);
-          setIssue('The browser’s speech service is not responding.' + (cloudRef.current ? ' Use Gemini dictation or type instead.' : ' Please type instead.'));
+          setIssue(
+            'The browser’s speech service is not responding.' +
+              (cloudRef.current ? ' Use Gemini dictation or type instead.' : ' Please type instead.'),
+          );
           rec.abort();
           mic.current = null;
           setListening(false);
@@ -163,10 +181,11 @@ export function useVoice() {
     const rec = mic.current;
     mic.current = null;
     rec?.abort();
+    setStarting(false);
     setTranscribing(false);
     setListening(false);
     setInterim('');
   }
 
-  return { listening, transcribing, alternate: alternate && cloudAvailable, interim, toggle, cancel, cloud };
+  return { starting, listening, transcribing, alternate: alternate && cloudAvailable, interim, toggle, cancel, cloud };
 }

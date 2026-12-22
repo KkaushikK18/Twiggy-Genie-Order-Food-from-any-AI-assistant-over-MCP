@@ -39,7 +39,13 @@ export type Overlay =
 export type Step = { name: string; state: 'running' | 'done' | 'failed'; ms?: number; count?: number; code?: string };
 export type LiveTurn = { sent: string; status: string; answer: string; steps: Step[] };
 export type Toast = { id: number; text: string; tone: 'info' | 'error' | 'success' };
-export type ConfirmRequest = { title: string; body: string; confirm: string; cancel?: string; tone?: 'danger' | 'default' };
+export type ConfirmRequest = {
+  title: string;
+  body: string;
+  confirm: string;
+  cancel?: string;
+  tone?: 'danger' | 'default';
+};
 
 type AppValue = {
   user: User | null | undefined;
@@ -121,6 +127,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [announce, setAnnounce] = useState('');
 
   const active = useRef(false);
+  const reconciling = useRef(false);
+  const [checking, setChecking] = useState(false);
+  const [restoreError, setRestoreError] = useState(false);
+  const dirty = useRef(false);
+  const scheduled = useRef<number | undefined>(undefined);
+  const sessionEnded = useRef(false);
   const gen = useRef(0);
   const aloud = useRef(false);
   const pendingText = useRef('');
@@ -129,6 +141,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const snapRef = useRef<Snapshot | undefined>(undefined);
   snapRef.current = snapshot;
   const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const confirmedCart = useRef<CartView | undefined>(undefined);
   const confirmResolver = useRef<((ok: boolean) => void) | null>(null);
   const toastId = useRef(0);
 
@@ -140,16 +153,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const confirm = useCallback((req: ConfirmRequest) => {
     confirmResolver.current?.(false);
+    confirmedCart.current = snapRef.current?.cart;
     setConfirmRequest(req);
     return new Promise<boolean>((resolve) => {
       confirmResolver.current = resolve;
     });
   }, []);
-  const resolveConfirm = useCallback((ok: boolean) => {
-    confirmResolver.current?.(ok);
-    confirmResolver.current = null;
-    setConfirmRequest(null);
-  }, []);
+  const resolveConfirm = useCallback(
+    (ok: boolean) => {
+      const previous = confirmedCart.current,
+        current = snapRef.current?.cart;
+      const changed = ok && (previous?.version !== current?.version || previous?.cart_id !== current?.cart_id);
+      if (changed) toast('Your bag changed. Review it before continuing.', 'error');
+      confirmResolver.current?.(ok && !changed);
+      confirmResolver.current = null;
+      setConfirmRequest(null);
+    },
+    [toast],
+  );
 
   const silence = useCallback(() => window.speechSynthesis?.cancel(), []);
   const setSpeaking = useCallback(
@@ -161,35 +182,70 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [silence],
   );
 
+  const expire = useCallback(() => {
+    if (sessionEnded.current) return;
+    sessionEnded.current = true;
+    gen.current++;
+    pendingText.current = '';
+    resolveConfirm(false);
+    silence();
+    setUser(null);
+    setSnapshot(undefined);
+    setOrders([]);
+    setGroup(null);
+    setMeal(undefined);
+    setLastOrder(null);
+    setDraft('');
+    setLive(null);
+    setToken(null);
+    setOverlay(null);
+    // Destroy mounted account panels, voice capture and queued operations.
+    location.replace('/');
+  }, [resolveConfirm, silence]);
   const refresh = useCallback(async () => {
     const seq = ++gen.current;
     try {
       const groupOpen = overlayRef.current?.kind === 'group';
-      const [snap, o, shared] = await Promise.all([
+      const [chat, orders, shared] = await Promise.allSettled([
         api<Snapshot>('chat'),
         api<{ orders: OrderRow[] }>('orders'),
         api<{ group: Group }>('group' + (groupOpen ? '?menu=1' : '')),
       ]);
-      if (seq === gen.current) {
-        setGroup(shared.group);
-        setSnapshot(snap);
-        setOrders(o.orders);
+      if (seq !== gen.current) return;
+      const responses = [chat, orders, shared];
+      if (responses.some((r) => r.status === 'rejected' && r.reason instanceof ApiError && r.reason.status === 401))
+        return expire();
+      if (shared.status === 'fulfilled') setGroup(shared.value.group);
+      if (orders.status === 'fulfilled') setOrders(orders.value.orders);
+      if (chat.status === 'fulfilled') {
+        snapRef.current = chat.value;
+        setSnapshot(chat.value);
         setPulse((p) => p + 1);
       }
+      const failed = responses.some((r) => r.status === 'rejected');
+      if (failed && !dirty.current) toast('Some information could not be refreshed. Retrying…', 'error');
+      dirty.current = failed;
+      if (failed || (reconciling.current && chat.status === 'fulfilled' && chat.value.busy)) {
+        reconciling.current = true;
+        setChecking(true);
+      } else {
+        reconciling.current = false;
+        setChecking(false);
+      }
     } catch (e) {
-      if (e instanceof ApiError && e.status === 401) {
-        setUser(null);
-        setSnapshot(undefined);
-        toast('Your session ended. Please sign in again.', 'error');
-      } else if (seq === gen.current) setIssue((e as Error).message);
+      if (seq === gen.current) setIssue((e as Error).message);
     }
-  }, [toast]);
+  }, [toast, expire]);
 
   // Session restore
   useEffect(() => {
     api<{ user: User }>('me')
       .then((x) => setUser(x.user))
-      .catch(() => {
+      .catch((e) => {
+        if (!(e instanceof ApiError && e.status === 401)) {
+          setRestoreError(true);
+          return;
+        }
         setUser(null);
         if (invitation) setOverlay({ kind: 'auth', mode: 'login' });
       });
@@ -203,15 +259,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
     stream.onerror = () => setOffline(true);
     stream.onopen = () => setOffline(false);
     stream.onmessage = () => {
+      if (!active.current && document.visibilityState !== 'hidden' && !scheduled.current)
+        scheduled.current = window.setTimeout(() => {
+          scheduled.current = undefined;
+          if (!active.current) void refresh();
+        }, 80);
+    };
+    const poll = () => {
+      if (!active.current && document.visibilityState !== 'hidden') void refresh();
+    };
+    const timer = window.setInterval(poll, 15000);
+    document.addEventListener('visibilitychange', poll);
+    const onOnline = () => {
       if (!active.current) void refresh();
     };
-    const timer = window.setInterval(() => {
-      if (!active.current) void refresh();
-    }, 15000);
-    const onOnline = () => void refresh();
     window.addEventListener('online', onOnline);
     return () => {
+      window.clearTimeout(scheduled.current);
+      scheduled.current = undefined;
       stream.close();
+      document.removeEventListener('visibilitychange', poll);
       window.clearInterval(timer);
       window.removeEventListener('online', onOnline);
       gen.current++;
@@ -244,24 +311,50 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // ---------------- cart ----------------
   const applyCart = useCallback((cart: CartView) => {
     gen.current++; // discard in-flight refreshes that may carry an older cart
-    setSnapshot((s) => (s ? { ...s, cart, review: undefined } : s));
+    if (snapRef.current) snapRef.current = { ...snapRef.current, cart, review: undefined };
+    setSnapshot(snapRef.current);
     setAnnounce(cart.item_count ? `Bag updated: ${cart.item_count} items, ${rupees(cart.total)}` : 'Your bag is empty');
   }, []);
 
   const mutate = useCallback(
-    (input: AddToCartInput) => {
+    (input: AddToCartInput, bound = snapRef.current?.cart) => {
       const run = queue.current.then(async () => {
         const cart = snapRef.current?.cart;
+        if (!cart || !bound || sessionEnded.current || reconciling.current || active.current || snapRef.current?.busy)
+          throw new Error('Wait for your bag to finish updating.');
+        if (
+          cart.cart_id !== bound.cart_id ||
+          cart.version !== bound.version ||
+          (input.expected_cart_id && input.expected_cart_id !== cart.cart_id) ||
+          (input.expected_version !== undefined && input.expected_version !== cart.version)
+        )
+          throw new Error('Your bag changed. Check it and try again.');
         try {
           const out = await api<AddToCartOutput>('cart/items', {
-            body: { ...input, expected_version: cart?.version, request_id: crypto.randomUUID() },
+            body: {
+              ...input,
+              expected_cart_id: bound.cart_id,
+              expected_version: bound.version,
+              request_id: crypto.randomUUID(),
+            },
           });
+          if (sessionEnded.current) throw Error('Session expired.');
           applyCart(out.cart);
           return out;
         } catch (e) {
+          if (e instanceof ApiError && e.status === 401) expire();
+          if (e instanceof ApiError && (e.status === 0 || e.status >= 500)) {
+            reconciling.current = true;
+            setChecking(true);
+            void refresh();
+          }
           if (e instanceof ApiError && e.code === 'VERSION_CONFLICT') {
             void refresh();
-            throw new ApiError('Your bag changed in another place. We refreshed it, please try again.', e.status, e.code);
+            throw new ApiError(
+              'Your bag changed in another place. We refreshed it, please try again.',
+              e.status,
+              e.code,
+            );
           }
           throw e;
         }
@@ -269,7 +362,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       queue.current = run.catch(() => undefined);
       return run;
     },
-    [applyCart, refresh],
+    [applyCart, refresh, expire],
   );
 
   const addDish = useCallback(
@@ -278,12 +371,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setOverlay({ kind: 'auth', mode: 'signup' });
         return false;
       }
+      const bound = snapRef.current?.cart;
       setPendingDish(dish.dish_id);
       try {
         let extra: Partial<AddToCartInput> = {};
         for (let attempt = 0; attempt < 3; attempt++) {
           try {
-            await mutate({ dish_id: dish.dish_id, quantity, restaurant_id: dish.restaurant_id, ...extra });
+            await mutate({ dish_id: dish.dish_id, quantity, restaurant_id: dish.restaurant_id, ...extra }, bound);
             toast(`Added ${dish.name}`, 'success');
             return true;
           } catch (e) {
@@ -331,6 +425,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const setLine = useCallback(
     async (lineId: string, quantity: number) => {
+      const bound = snapRef.current?.cart;
       try {
         if (quantity <= 0) await mutate({ operation: 'remove', line_id: lineId });
         else {
@@ -345,7 +440,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
                 cancel: 'Not now',
               });
               if (!ok) return false;
-              await mutate({ operation: 'set_quantity', line_id: lineId, quantity, allow_over_budget: true });
+              await mutate({ operation: 'set_quantity', line_id: lineId, quantity, allow_over_budget: true }, bound);
             } else throw e;
           }
         }
@@ -362,7 +457,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const send = useCallback(
     async (text: string, patch: Partial<Turn> = {}) => {
       const data = snapRef.current;
-      if (!text.trim() || active.current || data?.busy) return;
+      if (!text.trim() || active.current || data?.busy || sessionEnded.current || reconciling.current) return;
       if (!user || !data) {
         pendingText.current = text;
         if (!user) setOverlay({ kind: 'auth', mode: 'signup' });
@@ -371,10 +466,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       silence();
       active.current = true;
+      gen.current++;
       setIssue('');
       setDraft('');
       setLive({ sent: text, status: 'Reading your request…', answer: '', steps: [] });
       try {
+        const visible = Array.from(document.querySelectorAll<HTMLElement>('[data-menu-dish]'))
+          .slice(0, 25)
+          .map((el) => ({ dish_id: el.dataset.menuDish!, restaurant_id: el.dataset.venue! }));
         const r = await fetch('/api/chat', {
           method: 'POST',
           headers: webHeaders,
@@ -384,9 +483,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
             revision: data.revision,
             cartVersion: data.cart.version,
             cartId: data.cart.cart_id,
+            ...(visible.length ? { visible } : {}),
             ...patch,
           }),
         });
+        if (r.status === 401) return expire();
         if (r.status === 204) return;
         if (!r.ok)
           throw Error(
@@ -419,7 +520,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
                 if (!l) return l;
                 const steps = [...l.steps];
                 const i = steps.map((s) => s.name).lastIndexOf(p.name);
-                if (i >= 0) steps[i] = { name: p.name, state: type === 'tool.completed' ? 'done' : 'failed', ms: p.ms, count: p.count, code: p.code };
+                if (i >= 0)
+                  steps[i] = {
+                    name: p.name,
+                    state: type === 'tool.completed' ? 'done' : 'failed',
+                    ms: p.ms,
+                    count: p.count,
+                    code: p.code,
+                  };
                 return { ...l, steps };
               });
             if (type === 'assistant.delta') {
@@ -443,22 +551,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (!complete) throw Error('Connection interrupted. Check your orders before trying again.');
       } catch (e) {
         setIssue((e as Error).message);
+        reconciling.current = true;
+        setChecking(true);
+        toast('Checking your bag and orders. Review them before trying again.', 'error');
       } finally {
         await refresh();
         active.current = false;
         setLive(null);
       }
     },
-    [user, refresh, silence, lang],
+    [user, refresh, silence, lang, expire, toast],
   );
 
-  // Run a request typed before sign-in once the conversation is available.
+  // Authentication restores a draft only. Never replay into another conversation.
   useEffect(() => {
     if (snapshot && pendingText.current && !active.current) {
       const t = pendingText.current;
       pendingText.current = '';
       setOverlay((o) => (o?.kind === 'genie' ? o : { kind: 'genie' }));
-      void send(t);
+      setDraft(t);
     }
   }, [snapshot, send]);
 
@@ -488,6 +599,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const updateUser = useCallback(
     (u: User) => {
       setUser(u);
+      setMeal(undefined);
+      setSnapshot((s) => (s ? { ...s, review: undefined, busy: true } : s));
       void refresh();
     },
     [refresh],
@@ -495,11 +608,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     try {
       await api('auth/logout', { body: {} });
-    } finally {
-      // A full reload guarantees no previous user's cart or conversation stays in memory.
-      location.assign('/');
+      expire();
+    } catch {
+      toast('Sign out failed. Check your connection and try again.', 'error');
     }
-  }, []);
+  }, [expire, toast]);
 
   const value: AppValue = useMemo(
     () => ({
@@ -519,7 +632,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
           void refresh();
         }
       },
-      close: () => setOverlay(null),
+      close: () => {
+        if (overlay?.kind === 'auth') pendingText.current = '';
+        setOverlay(null);
+      },
       refresh,
       signedIn,
       updateUser,
@@ -531,7 +647,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       send,
       askGenie,
       live,
-      genieBusy: !!live || !!snapshot?.busy,
+      genieBusy: checking || !!live || !!snapshot?.busy,
       issue,
       setIssue,
       draft,
@@ -553,7 +669,58 @@ export function AppProvider({ children }: { children: ReactNode }) {
       resolveConfirm,
       announce,
     }),
-    [user, snapshot, orders, group, meal, offline, pulse, overlay, refresh, signedIn, updateUser, signOut, mutate, addDish, setLine, pendingDish, send, askGenie, live, issue, draft, lastOrder, lang, speaking, setSpeaking, silence, token, groupAct, toast, toasts, confirm, confirmRequest, resolveConfirm, announce],
+    [
+      checking,
+      user,
+      snapshot,
+      orders,
+      group,
+      meal,
+      offline,
+      pulse,
+      overlay,
+      refresh,
+      signedIn,
+      updateUser,
+      signOut,
+      mutate,
+      addDish,
+      setLine,
+      pendingDish,
+      send,
+      askGenie,
+      live,
+      issue,
+      draft,
+      lastOrder,
+      lang,
+      speaking,
+      setSpeaking,
+      silence,
+      token,
+      groupAct,
+      toast,
+      toasts,
+      confirm,
+      confirmRequest,
+      resolveConfirm,
+      announce,
+    ],
   );
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  if (restoreError)
+    return (
+      <main className="page-width content" role="alert">
+        Unable to restore your session. <button onClick={() => location.reload()}>Try again</button>
+      </main>
+    );
+  return (
+    <Ctx.Provider value={value}>
+      {checking && (
+        <div className="offline-bar" role="status">
+          Checking your bag and orders… <button onClick={() => void refresh()}>Retry</button>
+        </div>
+      )}
+      {children}
+    </Ctx.Provider>
+  );
 }

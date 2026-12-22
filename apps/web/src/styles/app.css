@@ -499,3 +499,17 @@ label.check input { width: 15px; height: 15px; accent-color: var(--crimson); }
   .nav-actions .ask-genie span:last-child { display: none; }
   .restaurant-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.mobile-bag { display:none }
+@media (max-width: 640px) {
+  .mobile-bag { display:block; position:fixed; left:16px; bottom:calc(12px + env(safe-area-inset-bottom)); right:84px; z-index:26; min-height:48px; border-radius:14px; background:#ae0032; color:white; font-weight:750; box-shadow:0 3px 16px #30102024 }
+  .twiggy-app:has(.mobile-bag) { padding-bottom:calc(78px + env(safe-area-inset-bottom)) }
+  .floating-genie-wrap {bottom:calc(10px + env(safe-area-inset-bottom))}
+  .floating-genie-wrap .floating-genie img { width:52px; height:52px }
+  .genie-picks .heading-title p { font-size:13px; line-height:1.45 }
+  .genie-picks .section-heading { flex-wrap:wrap; gap:10px }
+  .genie-picks .heading-tools { margin-left:auto }
+  .welcome-row { gap:10px; padding-block:15px }
+  .quantity-control button, .add-button, .round-control { min-height:40px; min-width:40px }
+}
+:focus-visible {outline: 3px solid #6250cb; outline-offset:3px}

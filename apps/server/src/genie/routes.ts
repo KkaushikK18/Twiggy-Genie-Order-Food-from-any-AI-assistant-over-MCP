@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { and, eq, sql, lt, or, isNull } from 'drizzle-orm';
 import type { Express, RequestHandler } from 'express';
 import { rateLimit } from 'express-rate-limit';
@@ -28,7 +28,9 @@ export function installGenie(app: Express, ctx: CommerceContext, auth: RequestHa
     if (req.authVia !== 'session') return res.sendStatus(403);
     res.set('Cache-Control', 'no-store').json({ ...(await contextFor(req.userId!)), dictation: dictationAvailable() });
   });
-  const secrets = new Map<string, Secret>();
+  // Reviews belong to a particular authenticated session, even on a shared account.
+  const sessionKey = (req: AuthedRequest) => createHash('sha256').update(req.cookies[SESSION_COOKIE]).digest('hex');
+  const secrets = new Map<string, Secret & { session: string }>();
   const key = (id: string) => eq(threads.userId, id);
   async function read(id: string) {
     await db.insert(threads).values({ userId: id }).onConflictDoNothing();
@@ -46,7 +48,10 @@ export function installGenie(app: Express, ctx: CommerceContext, auth: RequestHa
       delete state.review;
       delete state.override;
       delete state.question;
-      for (const message of state.history) delete message.options;
+      for (const message of state.history) {
+        delete message.options;
+        delete message.actions;
+      }
       state.policy = policy;
     }
     const secret = secrets.get(id);
@@ -66,7 +71,12 @@ export function installGenie(app: Express, ctx: CommerceContext, auth: RequestHa
       cart,
       memory: row.memory,
       busy: !!row.busyUntil && row.busyUntil > new Date(),
-      review: state.cartId === cart.cart_id && state.version === cart.version ? state.review : undefined,
+      review:
+        secrets.get(userId)?.session === sessionKey(req) &&
+        state.cartId === cart.cart_id &&
+        state.version === cart.version
+          ? state.review
+          : undefined,
       usual: favorite && { name: favorite.name, count: favorite.count },
     };
     res.json(snap);
@@ -129,7 +139,9 @@ export function installGenie(app: Express, ctx: CommerceContext, auth: RequestHa
       };
       const tools = new Tools(emit);
       let tokenId: string | undefined, pending: Secret | undefined;
-      const previous = state.review ? secrets.get(userId) : undefined;
+      const session = sessionKey(req);
+      const previous = state.review && secrets.get(userId)?.session === session ? secrets.get(userId) : undefined;
+      if (!previous) delete state.review;
       secrets.delete(userId);
       try {
         emit('turn.started', {});
@@ -152,6 +164,7 @@ export function installGenie(app: Express, ctx: CommerceContext, auth: RequestHa
             ? await contextFor(userId)
             : undefined,
         );
+        if (state.question?.action === 'browse') entry.actions = ['SHOW_ALTERNATIVES'];
       } catch (e) {
         delete state.review;
         pending = undefined;
@@ -171,8 +184,8 @@ export function installGenie(app: Express, ctx: CommerceContext, auth: RequestHa
             .returning({ revision: threads.revision });
           if (saved) {
             if (pending) {
-              secrets.set(userId, pending);
-              const current = pending;
+              const current = { ...pending, session };
+              secrets.set(userId, current);
               setTimeout(
                 () => {
                   if (secrets.get(userId) === current) secrets.delete(userId);

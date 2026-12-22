@@ -51,23 +51,27 @@ function useOrderActions() {
     }
   }
   /** Re-adds each item at today's price and eligibility; the server re-validates everything. */
+  const [reordering,setReordering]=useState(false);
   async function reorder(o: TrackOrderOutput) {
+    if(reordering)return; setReordering(true);
     let added = 0;
     for (const item of o.items) {
       if (await addDish({ dish_id: item.dish_id, restaurant_id: o.restaurant.restaurant_id, name: item.name }, item.quantity)) added++;
       else break;
     }
+    setReordering(false);
+    if (added < o.items.length) toast('Added '+added+' of '+o.items.length+'. Not added: '+o.items.slice(added).map(i=>i.name).join(', '),'error');
     if (added) {
-      toast(`Added ${added} of ${o.items.length} dishes at current prices`, 'success');
+      if(added===o.items.length) toast(`Added ${added} of ${o.items.length} dishes at current prices`, 'success');
       open({ kind: 'cart' });
     }
   }
-  return { cancel, reorder };
+  return { cancel, reorder,reordering };
 }
 
 export function OrderTracker({ id }: { id: string }) {
   const { order: o, error, retry, reload } = useOrder(id);
-  const { cancel, reorder } = useOrderActions();
+  const { cancel, reorder,reordering } = useOrderActions();
   if (error)
     return (
       <div className="page-width content">
@@ -148,7 +152,7 @@ export function OrderTracker({ id }: { id: string }) {
           </button>
         )}
         {['DELIVERED', 'CANCELLED'].includes(o.status) && (
-          <button className="secondary-button" onClick={() => void reorder(o)}>
+          <button className="secondary-button" disabled={reordering} onClick={() => void reorder(o)}>
             <RotateCcw size={14} /> Order again
           </button>
         )}

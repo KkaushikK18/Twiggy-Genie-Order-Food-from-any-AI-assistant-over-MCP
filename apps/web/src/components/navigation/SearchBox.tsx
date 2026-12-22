@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Mic, Search, Sparkles, Store, UtensilsCrossed, Shapes } from 'lucide-react';
 import type { DishSummary, SearchRestaurantsOutput } from '@twiggy/contracts';
 import { useApp } from '../../state/AppState.js';
-import { looksConversational, useDiscovery } from '../../state/discovery.js';
+import { looksConversational, toSearchParams, useDiscovery } from '../../state/discovery.js';
 import { api, query } from '../../services/api.js';
 import { categoryNames, useImageMaps } from '../../services/images.js';
 import { rupees } from '../../services/format.js';
@@ -22,7 +22,7 @@ type Item =
  */
 export function SearchBox() {
   const { user, askGenie, open } = useApp();
-  const { setFilters } = useDiscovery();
+  const { filters,setFilters } = useDiscovery();
   useImageMaps();
   const [text, setText] = useState('');
   const [items, setItems] = useState<Item[]>([]);
@@ -61,7 +61,7 @@ export function SearchBox() {
     const timer = window.setTimeout(async () => {
       setLoading(true);
       try {
-        const r = await api<SearchRestaurantsOutput>('restaurants' + query({ query: t, limit: 6, dishes_per_restaurant: 3 }), {
+        const r = await api<SearchRestaurantsOutput>('restaurants' + query({ ...toSearchParams(filters),query: t, limit: 6, dishes_per_restaurant: 3 }), {
           signal: controller.signal,
         });
         const dishes: Item[] = r.results
@@ -83,7 +83,7 @@ export function SearchBox() {
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [text, user]);
+  }, [text, user, filters]);
 
   function choose(item: Item) {
     setOpenList(false);
@@ -128,6 +128,7 @@ export function SearchBox() {
           onFocus={() => setOpenList(true)}
           onBlur={() => window.setTimeout(() => setOpenList(false), 150)}
           onKeyDown={(e) => {
+            if(e.nativeEvent.isComposing)return;
             if (e.key === 'ArrowDown') {
               e.preventDefault();
               setOpenList(true);

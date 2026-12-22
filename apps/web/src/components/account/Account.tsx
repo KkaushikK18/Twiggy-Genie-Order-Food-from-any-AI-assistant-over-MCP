@@ -259,7 +259,8 @@ export function ProfilePanel({ section }: { section?: 'preferences' | 'mcp' }) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
     const f = Object.fromEntries(form) as Record<string, string>;
-    if (cart?.items.length && f.city !== user!.address?.city) {
+    if(!cart){setError('Wait for your bag to load before saving.');return;}
+    if (cart.items.length && f.city !== user!.address?.city) {
       const ok = await confirm({
         title: `Deliver to ${f.city}?`,
         body: `Your bag has items from ${cart.restaurant?.name}. Delivery estimates will use the new address and any review must be done again.`,
