@@ -10,3 +10,5 @@ evals/results/*.jsonl
 playwright-report/
 test-results/
 .DS_Store
+img/
+*.md

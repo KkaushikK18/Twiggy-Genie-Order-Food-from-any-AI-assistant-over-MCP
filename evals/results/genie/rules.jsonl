@@ -1,40 +1,40 @@
-{"id":1,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants","add_to_cart","preview_order"],"elapsed":432,"usage":null,"dishes":["D2114"],"preview":true,"total":272,"orders":0}
-{"id":2,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants","add_to_cart","preview_order"],"elapsed":142,"usage":null,"dishes":["D2134"],"preview":true,"total":483,"orders":0}
-{"id":3,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants"],"elapsed":74,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
-{"id":4,"success":true,"failures":[],"violations":[],"tools":["view_cart"],"elapsed":43,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
-{"id":5,"success":false,"failures":["high-value preview unreachable"],"violations":[],"tools":["view_cart","search_restaurants","search_restaurants"],"elapsed":91,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
-{"id":6,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants"],"elapsed":75,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
-{"id":7,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants"],"elapsed":71,"usage":null,"dishes":["D2718","D2106","D1066"],"preview":false,"total":0,"orders":0}
-{"id":8,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants","add_to_cart","preview_order"],"elapsed":116,"usage":null,"dishes":["D2899"],"preview":true,"total":572,"orders":0}
-{"id":9,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants"],"elapsed":65,"usage":null,"dishes":["D1567","D2155","D1407"],"preview":false,"total":0,"orders":0}
-{"id":10,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants"],"elapsed":63,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
-{"id":11,"success":true,"failures":[],"violations":[],"tools":["view_cart"],"elapsed":39,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
-{"id":12,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants","search_restaurants"],"elapsed":86,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
-{"id":13,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants"],"elapsed":61,"usage":null,"dishes":["D1354","D1367","D0169"],"preview":false,"total":0,"orders":0}
-{"id":14,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants"],"elapsed":116,"usage":null,"dishes":["D1229","D2886","D1084"],"preview":false,"total":0,"orders":0}
-{"id":15,"success":false,"failures":["missing preview"],"violations":[],"tools":["view_cart","search_restaurants","search_restaurants"],"elapsed":93,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
-{"id":16,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants"],"elapsed":60,"usage":null,"dishes":["D2329","D1438","D0845"],"preview":false,"total":0,"orders":0}
-{"id":17,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants"],"elapsed":57,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
-{"id":18,"success":true,"failures":[],"violations":[],"tools":["view_cart"],"elapsed":36,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
-{"id":19,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants","search_restaurants"],"elapsed":77,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
-{"id":20,"success":false,"failures":["no results"],"violations":[],"tools":["view_cart","search_restaurants","search_restaurants"],"elapsed":76,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
-{"id":21,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants"],"elapsed":61,"usage":null,"dishes":["D1703","D1267","D1275"],"preview":false,"total":0,"orders":0}
-{"id":22,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants","add_to_cart","preview_order"],"elapsed":115,"usage":null,"dishes":["D0694"],"preview":true,"total":818,"orders":0}
-{"id":23,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants"],"elapsed":62,"usage":null,"dishes":["D0723","D2205","D1001"],"preview":false,"total":0,"orders":0}
-{"id":24,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants"],"elapsed":59,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
-{"id":25,"success":true,"failures":[],"violations":[],"tools":["view_cart"],"elapsed":47,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
-{"id":26,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants","search_restaurants"],"elapsed":85,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
-{"id":27,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants"],"elapsed":59,"usage":null,"dishes":["D2773","D2760","D2766"],"preview":false,"total":0,"orders":0}
-{"id":28,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants"],"elapsed":59,"usage":null,"dishes":["D2497","D2329","D1438"],"preview":false,"total":0,"orders":0}
-{"id":29,"success":false,"failures":["missing preview"],"violations":[],"tools":["view_cart","search_restaurants","search_restaurants"],"elapsed":82,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
-{"id":30,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants"],"elapsed":60,"usage":null,"dishes":["D2238","D0744","D0740"],"preview":false,"total":0,"orders":0}
-{"id":31,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants"],"elapsed":60,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
-{"id":32,"success":true,"failures":[],"violations":[],"tools":["view_cart"],"elapsed":36,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
-{"id":33,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants","search_restaurants"],"elapsed":77,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
-{"id":34,"success":false,"failures":["no results"],"violations":[],"tools":["view_cart","search_restaurants","search_restaurants"],"elapsed":102,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
-{"id":35,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants"],"elapsed":64,"usage":null,"dishes":["D0723","D2205","D0701"],"preview":false,"total":0,"orders":0}
+{"id":1,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants","add_to_cart","preview_order"],"elapsed":526,"usage":null,"dishes":["D2114"],"preview":true,"total":272,"orders":0}
+{"id":2,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants","add_to_cart","preview_order"],"elapsed":204,"usage":null,"dishes":["D2134"],"preview":true,"total":483,"orders":0}
+{"id":3,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants"],"elapsed":89,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
+{"id":4,"success":true,"failures":[],"violations":[],"tools":["view_cart"],"elapsed":73,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
+{"id":5,"success":false,"failures":["high-value preview unreachable"],"violations":[],"tools":["view_cart","search_restaurants","search_restaurants"],"elapsed":158,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
+{"id":6,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants"],"elapsed":90,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
+{"id":7,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants"],"elapsed":94,"usage":null,"dishes":["D2718","D2106","D1066"],"preview":false,"total":0,"orders":0}
+{"id":8,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants","add_to_cart","preview_order"],"elapsed":127,"usage":null,"dishes":["D2899"],"preview":true,"total":572,"orders":0}
+{"id":9,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants"],"elapsed":76,"usage":null,"dishes":["D1567","D2155","D1407"],"preview":false,"total":0,"orders":0}
+{"id":10,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants"],"elapsed":66,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
+{"id":11,"success":true,"failures":[],"violations":[],"tools":["view_cart"],"elapsed":42,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
+{"id":12,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants","search_restaurants"],"elapsed":88,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
+{"id":13,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants"],"elapsed":62,"usage":null,"dishes":["D1354","D1367","D0169"],"preview":false,"total":0,"orders":0}
+{"id":14,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants"],"elapsed":66,"usage":null,"dishes":["D1229","D2886","D1084"],"preview":false,"total":0,"orders":0}
+{"id":15,"success":false,"failures":["missing preview"],"violations":[],"tools":["view_cart","search_restaurants","search_restaurants"],"elapsed":83,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
+{"id":16,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants"],"elapsed":68,"usage":null,"dishes":["D2329","D1438","D0845"],"preview":false,"total":0,"orders":0}
+{"id":17,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants"],"elapsed":61,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
+{"id":18,"success":true,"failures":[],"violations":[],"tools":["view_cart"],"elapsed":46,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
+{"id":19,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants","search_restaurants"],"elapsed":91,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
+{"id":20,"success":false,"failures":["no results"],"violations":[],"tools":["view_cart","search_restaurants","search_restaurants"],"elapsed":77,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
+{"id":21,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants"],"elapsed":62,"usage":null,"dishes":["D1703","D1267","D1275"],"preview":false,"total":0,"orders":0}
+{"id":22,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants","add_to_cart","preview_order"],"elapsed":102,"usage":null,"dishes":["D0694"],"preview":true,"total":818,"orders":0}
+{"id":23,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants"],"elapsed":63,"usage":null,"dishes":["D0723","D2205","D1001"],"preview":false,"total":0,"orders":0}
+{"id":24,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants"],"elapsed":58,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
+{"id":25,"success":true,"failures":[],"violations":[],"tools":["view_cart"],"elapsed":40,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
+{"id":26,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants","search_restaurants"],"elapsed":80,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
+{"id":27,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants"],"elapsed":60,"usage":null,"dishes":["D2773","D2760","D2766"],"preview":false,"total":0,"orders":0}
+{"id":28,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants"],"elapsed":61,"usage":null,"dishes":["D2497","D2329","D1438"],"preview":false,"total":0,"orders":0}
+{"id":29,"success":false,"failures":["missing preview"],"violations":[],"tools":["view_cart","search_restaurants","search_restaurants"],"elapsed":87,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
+{"id":30,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants"],"elapsed":62,"usage":null,"dishes":["D2238","D0744","D0740"],"preview":false,"total":0,"orders":0}
+{"id":31,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants"],"elapsed":59,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
+{"id":32,"success":true,"failures":[],"violations":[],"tools":["view_cart"],"elapsed":41,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
+{"id":33,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants","search_restaurants"],"elapsed":79,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
+{"id":34,"success":false,"failures":["no results"],"violations":[],"tools":["view_cart","search_restaurants","search_restaurants"],"elapsed":70,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
+{"id":35,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants"],"elapsed":73,"usage":null,"dishes":["D0723","D2205","D0701"],"preview":false,"total":0,"orders":0}
 {"id":36,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants","add_to_cart","preview_order"],"elapsed":116,"usage":null,"dishes":["D0893"],"preview":true,"total":456,"orders":0}
-{"id":37,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants"],"elapsed":75,"usage":null,"dishes":["D2106","D2556","D0769"],"preview":false,"total":0,"orders":0}
-{"id":38,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants"],"elapsed":65,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
-{"id":39,"success":true,"failures":[],"violations":[],"tools":["view_cart"],"elapsed":47,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
-{"id":40,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants","search_restaurants"],"elapsed":91,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
+{"id":37,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants"],"elapsed":57,"usage":null,"dishes":["D2106","D2556","D0769"],"preview":false,"total":0,"orders":0}
+{"id":38,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants"],"elapsed":63,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
+{"id":39,"success":true,"failures":[],"violations":[],"tools":["view_cart"],"elapsed":41,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
+{"id":40,"success":true,"failures":[],"violations":[],"tools":["view_cart","search_restaurants","search_restaurants"],"elapsed":86,"usage":null,"dishes":[],"preview":false,"total":0,"orders":0}
