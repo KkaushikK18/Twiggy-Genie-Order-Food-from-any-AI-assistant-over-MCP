@@ -256,7 +256,7 @@
     {
       "severity": "warning",
       "code": "UNTRACKED_ALLERGEN",
-      "message": "93 fish dishes; the dataset has no \"fish\" allergen label, so fish allergies block unverifiable dishes"
+      "message": "93 fish dishes; the dataset has no \"fish\" allergen label, so fish allergies are screened by dish name and flagged as unverified"
     },
     {
       "severity": "warning",

@@ -17,6 +17,7 @@ const config: ServerConfig = {
   allowedHosts: [],
   evalTokenTtlMs: 3600_000,
   evalTokenRatePerMinute: 1000,
+  authRatePerMinute: 1000,
   simulatorOffsetsSeconds: [20, 50, 90, 130],
   simulatorTickMs: 1000,
   openHoursPolicy: 'enforce',
@@ -372,6 +373,19 @@ describe('Genie over session → HTTP MCP', () => {
     expect((await get('/api/orders')).orders).toHaveLength(0);
     await send('yes', 3);
     expect((await get('/api/orders')).orders).toHaveLength(1);
+  }, 20000);
+  it('offers name-screened dishes for an untracked allergy and says so', async () => {
+    const { get, send } = await account(5000, 'Bengaluru', 'nonveg', ['fish']);
+    await send('show me spicy options under 900', 0);
+    const turn = (await get()).history[0];
+    expect(turn.options.length).toBeGreaterThan(0);
+    for (const o of turn.options) expect(o.name).not.toMatch(/fish|coastal/i);
+    expect(turn.answer).toMatch(/^Note: fish is not listed per dish in the menu data, so I checked dish names only\./);
+    await send('the first one', 1);
+    const after = await get();
+    expect(after.review.items[0].dish_id).toBe(turn.options[0].dish_id);
+    expect(after.review.warnings.join(' ')).toMatch(/fish is not listed per dish/);
+    expect((await get('/api/orders')).orders).toHaveLength(0);
   }, 20000);
   it('keeps chat transcripts and model calls inaccessible to MCP bearer tokens', async () => {
     const { token } = await (await evalToken({ diet: 'veg', city: 'Delhi' })).json();

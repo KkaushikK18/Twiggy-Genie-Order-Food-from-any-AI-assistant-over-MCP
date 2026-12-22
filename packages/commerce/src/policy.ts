@@ -1,6 +1,7 @@
 import {
   TRACKED_ALLERGEN_SET,
   UNTRACKED_ALLERGEN_KEYWORDS,
+  nameMentions,
   normaliseAllergens,
   type Diet,
   type DishDiet,
@@ -131,15 +132,18 @@ export function checkDishSafety(dish: DishSafetyInput, p: EffectivePolicy): Safe
       if (hit.length) blocks.push({ code: 'ALLERGEN_CONFLICT', message: `${dish.name} lists ${hit.join(', ')}` });
     }
   }
-  const lowerName = ` ${dish.name.toLowerCase()} `;
+  // Allergies the catalogue does not list per dish (fish, sesame, ...) and
+  // unmapped user terms are screened against the dish name as whole words.
+  // A name match blocks the dish. Otherwise the dish stays orderable with an
+  // explicit warning, because the data cannot prove absence either way.
   for (const a of p.untrackedExclusions) {
-    const words = UNTRACKED_ALLERGEN_KEYWORDS[a] ?? [a];
-    if (words.some((w) => lowerName.includes(w))) blocks.push({ code: 'ALLERGEN_CONFLICT', message: `${dish.name} likely contains ${a}` });
-    else blocks.push({ code: 'SAFETY_UNKNOWN', message: `The catalogue cannot verify whether this dish contains ${a}` });
+    if (nameMentions(dish.name, UNTRACKED_ALLERGEN_KEYWORDS[a] ?? [a]))
+      blocks.push({ code: 'ALLERGEN_CONFLICT', message: `${dish.name} likely contains ${a}` });
+    else warnings.push(`${a} is not listed per dish in the menu data; this dish was checked by its name only`);
   }
   for (const term of p.otherExclusions) {
-    if (lowerName.includes(term)) blocks.push({ code: 'ALLERGEN_CONFLICT', message: `${dish.name} appears to contain "${term}"` });
-    else blocks.push({ code: 'SAFETY_UNKNOWN', message: `The catalogue cannot verify whether this dish contains ${term}` });
+    if (nameMentions(dish.name, [term])) blocks.push({ code: 'ALLERGEN_CONFLICT', message: `${dish.name} appears to contain "${term}"` });
+    else warnings.push(`"${term}" is not a tracked allergen; this dish was checked by its name only`);
   }
   if (allExclusions(p).length && blocks.length === 0) warnings.unshift('Based on listed allergens; cross-contact cannot be ruled out');
   return { ok: blocks.length === 0, blocks, warnings: [...new Set(warnings)] };

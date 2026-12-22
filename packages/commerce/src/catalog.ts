@@ -24,6 +24,17 @@ import { allExclusions, buildPolicy, checkDishSafety, stricterDiet, type Effecti
 export type RestaurantRow = typeof restaurants.$inferSelect;
 export type DishRow = typeof dishes.$inferSelect;
 
+/**
+ * Ordering from a restaurant outside the delivery city is allowed, but the
+ * caller is always told, and ETAs use the real distance. Returns null when
+ * the restaurant is in the delivery city.
+ */
+export function crossCityWarning(u: UserContext, restaurant: { name: string; city: string }, travel: EtaInfo | null): string | null {
+  if (!u.address || normaliseCity(u.address.city) === restaurant.city) return null;
+  const distance = travel ? ` (about ${Math.round(travel.distanceKm)} km away)` : '';
+  return `${toPlainLabel(restaurant.name, 80)} is in ${restaurant.city} but your delivery address is in ${toPlainLabel(u.address.city, 60)}${distance}; delivery estimates reflect that distance`;
+}
+
 export function userCoords(u: UserContext) {
   return u.address && u.address.lat !== null && u.address.lng !== null ? { lat: u.address.lat, lng: u.address.lng } : null;
 }
@@ -170,7 +181,9 @@ export async function searchRestaurants(
     };
   }
   if (user.address && normaliseCity(user.address.city) !== city)
-    return { results: [], total_restaurants: 0, next_cursor: null, ...base, notes: ['Update your delivery address before searching another city.'] };
+    notes.push(
+      `Searching ${city}, but your delivery address is in ${toPlainLabel(user.address.city, 60)}. Orders are allowed; ETAs reflect the real distance.`,
+    );
 
   const coords = userCoords(user);
   if (!coords) notes.push('No delivery coordinates on file, so ETAs cannot be computed');
@@ -319,13 +332,10 @@ export async function getMenu(ctx: CommerceContext, principal: Principal, input:
     .orderBy(dishes.id);
   const tokens = queryTokens(input.query);
   const maxPrice = input.max_price !== undefined ? rupeesToPaise(input.max_price) : undefined;
-  const outsideCity = user.address && normaliseCity(user.address.city) !== r.city;
+  const crossCity = crossCityWarning(user, r, travel);
   const evals = dRows.map((d) => {
     const ev = evaluateDish(d, status, travel, policy);
-    if (outsideCity) {
-      ev.summary.eligible = false;
-      ev.summary.blocked_reasons.push('Restaurant is outside your delivery city');
-    }
+    if (crossCity) ev.summary.warnings.push(crossCity);
     return ev;
   });
   const filtered = evals.filter((ev, i) => {
@@ -339,8 +349,7 @@ export async function getMenu(ctx: CommerceContext, principal: Principal, input:
   });
   const notes: string[] = [];
   if (!status.acceptingOrders && status.reason) notes.push(`${status.reason}. Dishes are shown for reference only.`);
-  if (user.address && normaliseCity(user.address.city) !== r.city)
-    notes.push(`This restaurant is in ${r.city}; your delivery address is in ${user.address.city}`);
+  if (crossCity) notes.push(crossCity);
   return {
     restaurant: projectRestaurant(r, status, travel),
     dishes: filtered.map((e) => e.summary),

@@ -61,7 +61,7 @@ export const AppliedPolicySchema = z.object({
   excluded_allergens: z.array(z.string()),
   unverified_allergens: z
     .array(z.string())
-    .describe('Exclusions the catalogue cannot verify. Attributes without reliable metadata block ordering.'),
+    .describe('Exclusions the catalogue does not list per dish (for example fish or sesame). Dishes whose name matches are blocked; other dishes stay eligible with a warning that only the name was checked.'),
   budget_limit: Rupees.nullable(),
 });
 

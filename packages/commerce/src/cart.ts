@@ -3,7 +3,6 @@ import { sharedCarts } from '@twiggy/db';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import {
   normaliseAllergens,
-  normaliseCity,
   paiseToRupees,
   rupeesToPaise,
   toPlainLabel,
@@ -15,7 +14,7 @@ import {
   type Diet,
 } from '@twiggy/contracts';
 import { cartItems, carts, confirmations, dishes, idempotencyKeys, restaurants, type DbOrTx, type Tx } from '@twiggy/db';
-import { getRestaurantRow, userCoords, type DishRow, type RestaurantRow } from './catalog.js';
+import { crossCityWarning, getRestaurantRow, userCoords, type DishRow, type RestaurantRow } from './catalog.js';
 import type { CommerceContext, Principal } from './context.js';
 import { shortId } from './crypto.js';
 import { CommerceError } from './errors.js';
@@ -157,8 +156,8 @@ export async function computeCart(
     });
   if (!userCoords(user)) blocking.push({ code: 'NO_DELIVERY_ADDRESS', message: 'No delivery address with coordinates on file', line_id: null });
   if (user.address?.isApproximate) warnings.add('Delivery location is the city centre; ETA is approximate');
-  if (restaurant && user.address && normaliseCity(user.address.city) !== restaurant.city)
-    blocking.push({ code: 'CONSTRAINT_VIOLATION', message: 'Restaurant is outside your delivery city', line_id: null });
+  const crossCity = restaurant ? crossCityWarning(user, restaurant, travel) : null;
+  if (crossCity) warnings.add(crossCity);
 
   const effLimit =
     reqLimit !== null && (profileBudget === null || reqLimit <= profileBudget || c.over_budget_acknowledged) ? reqLimit : profileBudget;
@@ -315,8 +314,12 @@ export async function mutateCart(ctx: CommerceContext, principal: Principal, inp
       const st = restaurantStatus(r, ctx.now(), ctx.config.openHoursPolicy);
       if (!st.acceptingOrders)
         throw new CommerceError('RESTAURANT_CLOSED', `${r.name} cannot take orders right now: ${st.reason}`, { restaurant_id: r.id });
-      if (user.address && normaliseCity(user.address.city) !== r.city)
-        throw new CommerceError('CONSTRAINT_VIOLATION', 'Choose a restaurant in your delivery city or update your address.');
+      if (!userCoords(user))
+        throw new CommerceError(
+          'NO_DELIVERY_ADDRESS',
+          'There is no delivery location for your address. Set a delivery city Twiggy serves (Bengaluru, Mumbai, Delhi, Hyderabad, Chennai or Pune).',
+        );
+
       if (input.restaurant_id && input.restaurant_id.trim().toUpperCase() !== dish.restaurantId)
         throw new CommerceError('VALIDATION_ERROR', `Dish ${dish.id} belongs to ${dish.restaurantId}, not ${input.restaurant_id}`);
     };

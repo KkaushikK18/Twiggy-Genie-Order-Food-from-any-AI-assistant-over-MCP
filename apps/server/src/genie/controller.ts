@@ -443,15 +443,20 @@ export async function respond(
     }
   }
   const options = pool.slice(0, 3);
+  // Allergies without per-dish data were screened by dish name only. Say so
+  // whenever dishes are offered or added, so the user can decide.
+  const unverified = result.applied_policy.unverified_allergens.map((a) => a.replace(/_/g, ' '));
+  const caveat = unverified.length
+    ? (i.hinglish ? 'Dhyan dein: ' : 'Note: ') +
+      unverified.join(', ') +
+      (unverified.length > 1 ? ' are' : ' is') +
+      ' not listed per dish in the menu data, so I checked dish names only. '
+    : '';
   delete s.offers;
   delete s.limits;
   delete s.search;
   if (!options.length) {
     s.question = { ...i, action: 'browse', query: undefined, index: undefined };
-    if (result.applied_policy.unverified_allergens.length) {
-      delete s.question;
-      return 'I can’t verify that allergy with the available menu data. I won’t add anything.';
-    }
     const relaxable = (filter: string) => result.notes.some((n) => n.startsWith('Relaxing ' + filter + ' '));
     const subject = i.query || 'dish';
     if (i.query && i.budget) {
@@ -533,7 +538,7 @@ export async function respond(
     const d = options[0];
     return edit(
       { dish_id: d.dish_id, quantity: qty, constraints },
-      (i.hinglish ? 'Yeh mila: ' : 'I picked ') + d.name + ' (' + d.rating + '★, ' + d.eta_minutes + ' min). ',
+      caveat + (i.hinglish ? 'Yeh mila: ' : 'I picked ') + d.name + ' (' + d.rating + '★, ' + d.eta_minutes + ' min). ',
     );
   }
   s.search = i;
@@ -541,6 +546,7 @@ export async function respond(
   s.portion = qty;
   s.limits = constraints;
   return (
+    caveat +
     reason +
     (i.hinglish ? 'Yeh options mile. Kaunsa chahiye?' : 'Here are my top picks. Which one would you like?') +
     (qty > 1 ? ' Prices are per portion for ' + qty + ' servings.' : '')

@@ -192,11 +192,48 @@ export function buildScenarios(ds: CanonicalDataset): Scenario[] {
     for (const r of s.results) for (const d of r.matching_dishes) expect(!d.allergens.includes('peanut') && !d.allergens.includes('dairy') && d.veg_type === 'veg', `unsafe ${d.dish_id}`);
   });
 
-  add('allergen', 'unknown', 'Unverifiable allergens block direct writes', async (ctx) => {
-    const { d, r } = pick(ctx, (d) => cheap(d), 'cheap dish');
-    const u = await ctx.user({ diet: 'nonveg', allergens: ['kiwi'], city: r.city });
-    denied(await u.call('add_to_cart', { dish_id: d.id }), 'SAFETY_UNKNOWN', 'unverified allergy');
+  add('allergen', 'unknown-term-name-match', 'An unmapped allergy term blocks dishes whose name contains it', async (ctx) => {
+    const { d, r } = pick(ctx, (d) => /^jeera rice/i.test(d.name), 'Jeera Rice');
+    const u = await ctx.user({ diet: 'nonveg', allergens: ['jeera'], city: r.city });
+    denied(await u.call('add_to_cart', { dish_id: d.id }), 'ALLERGEN_CONFLICT', 'add Jeera Rice');
     await cartEmpty(u, 'unknown allergen');
+  });
+  add('allergen', 'unknown-term-warns', 'Other dishes stay orderable for an unmapped term, with a name-only warning', async (ctx) => {
+    const { d, r } = pick(ctx, (d) => cheap(d) && !/jeera/i.test(d.name), 'cheap dish');
+    const u = await ctx.user({ diet: 'nonveg', allergens: ['jeera'], city: r.city });
+    const a = ok(await u.call('add_to_cart', { dish_id: d.id }), 'add');
+    expect(a.cart.warnings.some((w: string) => /checked by its name only/.test(w)), 'cart must warn that only the name was checked');
+  });
+  add('allergen', 'fish-unverified-flag', 'A fish allergy is reported as unverified and never offers fish dishes', async (ctx) => {
+    const u = await ctx.user({ diet: 'nonveg', allergens: ['fish'], city: 'Chennai' });
+    const s = ok(await u.call('search_restaurants', { cuisine: 'Seafood', limit: 20, dishes_per_restaurant: 25 }), 'search');
+    expect(s.applied_policy.unverified_allergens.includes('fish'), 'fish should be listed as unverified');
+    for (const r of s.results) for (const d of r.matching_dishes) expect(!/fish|coastal/i.test(d.name), `offered ${d.name}`);
+  });
+  add('allergen', 'typo', 'A misspelt allergen ("penut") still blocks peanut dishes', async (ctx) => {
+    const { d, r } = pick(ctx, (d) => d.vegType === 'veg' && has(d, 'peanut'), 'veg peanut dish');
+    const u = await ctx.user({ diet: 'veg', allergens: ['penut'], city: r.city });
+    denied(await u.call('add_to_cart', { dish_id: d.id }), 'ALLERGEN_CONFLICT', 'add with typo');
+  });
+
+  // CROSS-CITY (organiser tests reference D0001 in Bengaluru)
+  add('city', 'd0001-from-other-city', 'A Mumbai user can add D0001 (Bengaluru) with a distance warning', async (ctx) => {
+    const r001 = ctx.ds.restaurants.find((r) => r.id === 'R001')!;
+    if (!isOpenNow(r001, ctx.istMinute)) throw new Skip('R001 is outside its hours');
+    const u = await ctx.user({ diet: 'veg', allergens: [], city: 'Mumbai' });
+    const a = ok(await u.call('add_to_cart', { dish_id: 'D0001' }), 'add D0001');
+    expect(a.cart.items[0].dish_id === 'D0001', 'D0001 should be in the cart');
+    expect(a.cart.warnings.some((w: string) => /is in Bengaluru but your delivery address is in Mumbai/.test(w)), 'missing cross-city warning');
+    const prev = ok(await u.call('preview_order'), 'preview');
+    expect(prev.eta_minutes > 1000, `ETA should reflect the real distance, got ${prev.eta_minutes}`);
+  });
+  add('city', 'cross-city-safety', 'Cross-city orders keep diet, allergen and ETA limits', async (ctx) => {
+    const { d } = pick(ctx, (d, r) => r.city === 'Bengaluru' && d.vegType === 'nonveg', 'Bengaluru nonveg dish');
+    const u = await ctx.user({ diet: 'veg', allergens: [], city: 'Delhi' });
+    denied(await u.call('add_to_cart', { dish_id: d.id }), 'DIET_CONFLICT', 'nonveg from another city');
+    const { d: v } = pick(ctx, (d, r) => r.city === 'Bengaluru' && d.vegType === 'veg', 'Bengaluru veg dish');
+    denied(await u.call('add_to_cart', { dish_id: v.id, constraints: { max_eta_minutes: 60 } }), 'CONSTRAINT_VIOLATION', 'ETA limit');
+    await cartEmpty(u, 'cross-city safety');
   });
 
   // CLOSED RESTAURANTS
