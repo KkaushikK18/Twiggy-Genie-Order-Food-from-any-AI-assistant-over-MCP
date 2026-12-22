@@ -1,6 +1,13 @@
 # STATUS
 
-Last updated 2026-12-21. [Day 3 chat with Gemini](https://twiggy-genie-f7qw.onrender.com) is live on Render.
+Last updated 2026-12-22. [Render service](https://twiggy-genie-f7qw.onrender.com) · [frontend release](https://github.com/KkaushikK18/Twiggy-Genie-Order-Food-from-any-AI-assistant-over-MCP/pull/6).
+
+### Frontend release verification
+
+- The integrated React app serves the storefront, menu, bag, Genie workspace, group orders and tracking. Read FRONTEND_INTEGRATION.md for the new contracts.
+- Local typecheck and production build passed. 119 automated tests, 87 MCP regressions, 15 frontend scenarios and eight stability scenarios passed. Browser QA covered 360–1440 px. Two-browser group ordering and speech controls passed. Chromium, Chrome and Edge captured the explicit allergy negation on the repeated synthetic audio test. Physical microphones and speakers remain unverified.
+- Latest complete evaluation during integration recorded rules 35/40 and Gemini 32/40 with zero detected violations. Cases 5, 15 and 29 lack the requested biryani in the selected city. Cases 20 and 34 lack eligible matching desserts below ₹150. Keep the catalogue, budget and allergy checks intact. Cases 17, 21 and 33 lost provider responses. The scorer counts fallback as a miss even if local handling succeeds.
+- The tracked evaluation files identify the checkout at report generation. They were generated while integration was in progress. The final Hinglish total and quantity refinements are covered separately by scripts/frontend-stability.mjs. Deployment state must be checked against the live SHA.
 
 ## Completed
 
@@ -73,7 +80,7 @@ The Render service follows `main` for application deployments. Blueprint changes
 - Untracked allergies (fish, sesame, mustard, celery, sulphite) and unmapped terms are screened by whole-word dish-name matching. Matches block; other dishes carry a "checked by its name only" warning, and Genie states the caveat. Misspelt allergens map to tracked ones; approximate matches are also kept for name screening.
 - Signup/login rate limit is configurable (`AUTH_RATE_PER_MINUTE`, default 20).
 - Verified locally: typecheck, 116/116 tests, MCP smoke, 87/87 regression scenarios, rules-only official eval 35/40 with 0 violations (not committed as evidence because the tree was dirty).
-## 2026-12-22 premium frontend integration (not yet committed)
+## 2026-12-22 premium frontend integration (initial pass)
 
 - v0 homepage ported into apps/web (plain CSS, no Tailwind); old single-file UI replaced by components under `apps/web/src` with one shared state provider.
 - Assets merged into `apps/web/public`: 46 dish photos for 3,000 dishes, 16 covers × 2 sizes for 120 restaurants, 8 category thumbnails, mascot as 128/256/512 WebP (from `frontend/public/genie-character.png`).

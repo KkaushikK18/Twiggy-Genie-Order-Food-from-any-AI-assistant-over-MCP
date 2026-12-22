@@ -81,6 +81,16 @@ export async function respond(
     delete s.search;
     return 'Fresh start. Your cart is still available.';
   }
+  // Answer informational questions without issuing an approval or changing a line.
+  if (
+    /^(?:(?:pehle|pahle) )?(?:total (?:dikha|dikhao|batao|kitna hai)|kitna hua|what (?:will )?(?:is )?the total(?: be)?|what's (?:my |the )?total|show (?:me )?(?:the )?total)$/.test(
+      t,
+    )
+  ) {
+    return cart.items.length
+      ? 'Your bag total is ' + money(cart.total) + '. Nothing has been ordered. Ask for a preview to continue.'
+      : 'Your bag is empty.';
+  }
   const assent = positive.test(t) && !input.text.includes('?') && !input.line && input.qty === undefined;
   const alternative = (assent || t === 'show alternatives') && question?.action === 'browse' && !changed;
   if (t === 'show alternatives' && !alternative) return 'Please repeat your search to see current options.';
@@ -271,6 +281,25 @@ export async function respond(
       '/5). ' +
       ranked.map((d) => d.name + ' ' + money(d.price) + ' · spice ' + d.spice_level + '/5').join(' · ')
     );
+  }
+  const capped = t.match(
+    /^(ek|do|teen|[1-9]|[1-4][0-9]|50) kar do,? (?:but|lekin) (?:total )?₹?([1-9][0-9]{0,5}) se (?:upar|zyada) nahi(?: jaana| jana| hona)? chahiye$/,
+  );
+  if (capped && !input.text.includes('?')) {
+    if (cart.items.length !== 1) return 'Which dish should I change? Please include the quantity and budget.';
+    const quantity = ({ ek: 1, do: 2, teen: 3 } as Record<string, number>)[capped[1]] ?? Number(capped[1]);
+    const cap = Number(capped[2]);
+    const prior = cart.constraints.max_total;
+    const tighter = prior !== null && prior <= cap;
+    return edit({
+      operation: 'set_quantity',
+      line_id: cart.items[0].line_id,
+      quantity,
+      constraints: {
+        max_total: tighter ? prior : cap,
+        max_total_exclusive: tighter && cart.constraints.max_total_exclusive,
+      },
+    });
   }
   const reference = t.match(/^(?:add |the |add the )?(first|second|third|fourth)(?: one)?$/);
   const hindiChoice = /^(?:pehla|pehle) wala nahi[n]?,? (?:doosra|dusra)(?: wala)?$/.test(t);
