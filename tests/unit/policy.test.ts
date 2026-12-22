@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normaliseAllergens, looksLikeInstructions, safeDescription, normaliseCity, rupeesToPaise, paiseToRupees } from '@twiggy/contracts';
+import { nameMentions, normaliseAllergens, looksLikeInstructions, safeDescription, normaliseCity, rupeesToPaise, paiseToRupees } from '@twiggy/contracts';
 import { allowedVegTypes, buildPolicy, checkDishSafety, parseDiet, stricterDiet, haversineKm, travelMinutes, etaMinutes, isWithinHours, istMinuteOfDay, restaurantStatus } from '@twiggy/commerce';
 
 const dish = (over: Partial<Parameters<typeof checkDishSafety>[0]> = {}) => ({
@@ -69,9 +69,47 @@ describe('allergen policy', () => {
     expect(checkDishSafety(dish({ name: 'Fish Fry (Large)', vegType: 'nonveg' }), fish).blocks[0].code).toBe('ALLERGEN_CONFLICT');
     const kiwi = buildPolicy('nonveg', ['kiwi']);
     expect(checkDishSafety(dish({ name: 'Kiwi Smoothie' }), kiwi).ok).toBe(false);
-    expect(checkDishSafety(dish({ name: 'Idli' }), kiwi).blocks).toContainEqual(
-      expect.objectContaining({ code: 'SAFETY_UNKNOWN', message: expect.stringContaining('kiwi') }),
-    );
+    const idli = checkDishSafety(dish({ name: 'Idli' }), kiwi);
+    expect(idli.ok).toBe(true);
+    expect(idli.warnings.join(' ')).toMatch(/"kiwi" is not a tracked allergen; this dish was checked by its name only/);
+  });
+  it('keeps dishes without a name match orderable for untracked allergies, with a warning', () => {
+    const fish = buildPolicy('nonveg', ['fish']);
+    const chicken = checkDishSafety(dish({ name: 'Butter Chicken', vegType: 'nonveg' }), fish);
+    expect(chicken.ok).toBe(true);
+    expect(chicken.warnings).toContain('fish is not listed per dish in the menu data; this dish was checked by its name only');
+    expect(checkDishSafety(dish({ name: 'Veg Thali (Coastal) (Large)' }), fish).blocks[0].code).toBe('ALLERGEN_CONFLICT');
+    // Tracked allergens still use the listed data even when an untracked one is present.
+    const both = buildPolicy('nonveg', ['fish', 'peanut']);
+    expect(checkDishSafety(dish({ name: 'Bhel Puri', allergens: ['peanut'] }), both).blocks[0].code).toBe('ALLERGEN_CONFLICT');
+  });
+  it('matches untracked keywords as whole words only', () => {
+    const sesame = buildPolicy('veg', ['sesame']);
+    expect(checkDishSafety(dish({ name: 'Til Ladoo' }), sesame).ok).toBe(false);
+    expect(checkDishSafety(dish({ name: 'Lentil Soup' }), sesame).ok).toBe(true);
+    const mustard = buildPolicy('veg', ['mustard']);
+    expect(checkDishSafety(dish({ name: 'Boondi Raita' }), mustard).ok).toBe(true);
+    expect(nameMentions('Fish Fry (Large)', ['fish'])).toBe(true);
+    expect(nameMentions('Shellfish Platter', ['fish'])).toBe(false);
+    expect(nameMentions('Masala Dosas', ['dosa'])).toBe(true);
+  });
+  it('maps typos and multi-word terms instead of treating them as unknown', () => {
+    expect(normaliseAllergens(['penut']).canonical).toEqual(['peanut']);
+    expect(normaliseAllergens(['peanutz']).canonical).toEqual(['peanut']);
+    expect(normaliseAllergens(['shelfish']).canonical).toEqual(['shellfish']);
+    expect(normaliseAllergens(['glutten']).canonical).toEqual(['gluten']);
+    expect(normaliseAllergens(['peanut oil']).canonical).toEqual(['peanut']);
+    expect(normaliseAllergens(['shell-fish']).canonical).toEqual(['shellfish']);
+    expect(normaliseAllergens(['ground nut']).canonical).toEqual(['peanut']);
+    // Approximate matches keep the original term for name screening too.
+    expect(normaliseAllergens(['penut']).unrecognised).toEqual(['penut']);
+    // Stored unrecognised terms from older profiles are re-checked.
+    expect(normaliseAllergens(['other:penut']).canonical).toEqual(['peanut']);
+    // Exact synonyms are not marked unrecognised.
+    expect(normaliseAllergens(['peanuts']).unrecognised).toEqual([]);
+    // Short or unrelated words are not forced onto an allergen.
+    expect(normaliseAllergens(['kiwi']).canonical).toEqual([]);
+    expect(normaliseAllergens(['oats']).canonical).toEqual([]);
   });
   it('explains that safety is based on listed allergens', () => {
     const r = checkDishSafety(dish(), buildPolicy('veg', ['peanut']));

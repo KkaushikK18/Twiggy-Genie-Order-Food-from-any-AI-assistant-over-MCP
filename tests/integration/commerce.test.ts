@@ -397,21 +397,87 @@ describe('Day 1 delivery and policy boundaries', () => {
     expect((await viewCart(env.ctx, p)).cart.constraints).toMatchObject({ max_total: null, diet: null, exclude_allergens: [] });
   });
 
-  it.each(['fish', 'mustard'])('blocks unverifiable %s exclusions at search, menu and add', async allergen => {
+  it.each(['fish', 'mustard'])('screens untracked %s exclusions by name and warns everywhere', async (allergen) => {
     const p = P((await newUser(env, { diet: 'nonveg', allergens: [allergen] })).userId);
-    const d = await findDish(env, sql`${OPEN_BLR} and d.veg_type='veg'`);
-    expect((await searchRestaurants(env.ctx, p, {})).results).toHaveLength(0);
-    expect((await getMenu(env.ctx, p, { restaurant_id: d.restaurant_id })).eligible_dishes).toBe(0);
-    await expectCode(mutateCart(env.ctx, p, { dish_id: d.id }), 'SAFETY_UNKNOWN');
+    const search = await searchRestaurants(env.ctx, p, { limit: 20, dishes_per_restaurant: 25 });
+    expect(search.applied_policy.unverified_allergens).toEqual([allergen]);
+    const offered = search.results.flatMap((r) => r.matching_dishes);
+    expect(offered.length).toBeGreaterThan(0);
+    for (const dish of offered) {
+      if (allergen === 'fish') expect(dish.name).not.toMatch(/fish|coastal/i);
+      expect(dish.warnings.join(' ')).toMatch(new RegExp(`${allergen} is not listed per dish`));
+    }
+    const d = await findDish(env, sql`${OPEN_BLR} and d.name ilike 'idli%'`);
+    const added = await mutateCart(env.ctx, p, { dish_id: d.id });
+    expect(added.cart.warnings.join(' ')).toMatch(/checked by its name only/);
+    const preview = await previewOrder(env.ctx, p, {});
+    expect(preview.warnings.join(' ')).toMatch(/checked by its name only/);
   });
 
-  it('limits delivery to the address city while allowing menu inspection', async () => {
-    const p = P((await newUser(env, { diet: 'nonveg', city: 'Delhi' })).userId);
-    const d = await findDish(env, OPEN_BLR);
-    expect((await searchRestaurants(env.ctx, p, { city: 'Bengaluru' })).results).toHaveLength(0);
-    const menu = await getMenu(env.ctx, p, { restaurant_id: d.restaurant_id });
-    expect(menu.dishes.length).toBeGreaterThan(0);
-    expect(menu.eligible_dishes).toBe(0);
-    await expectCode(mutateCart(env.ctx, p, { dish_id: d.id }), 'CONSTRAINT_VIOLATION');
+  it('blocks fish and coastal dishes for a fish allergy at every write path', async () => {
+    const p = P((await newUser(env, { diet: 'nonveg', allergens: ['fish'] })).userId);
+    for (const pattern of ['fish fry%', 'veg thali (coastal)%']) {
+      const d = await findDish(env, sql`r.is_open and d.name ilike ${pattern}`);
+      await expectCode(mutateCart(env.ctx, p, { dish_id: d.id }), 'ALLERGEN_CONFLICT');
+      expect((await getMenu(env.ctx, p, { restaurant_id: d.restaurant_id })).dishes.find((x) => x.dish_id === d.id)!.eligible).toBe(false);
+    }
+    const safe = await findDish(env, sql`${OPEN_BLR} and d.name ilike 'idli%'`);
+    const added = await mutateCart(env.ctx, p, { dish_id: safe.id });
+    const fishFry = await findDish(env, sql`d.restaurant_id = ${safe.restaurant_id} and d.name ilike 'fish fry%'`).catch(() => null);
+    if (fishFry) await expectCode(mutateCart(env.ctx, p, { operation: 'replace', line_id: added.cart.items[0].line_id, dish_id: fishFry.id }), 'ALLERGEN_CONFLICT');
+  });
+
+  it('treats a misspelt tracked allergen as that allergen', async () => {
+    const p = P((await newUser(env, { diet: 'veg', allergens: ['penut'] })).userId);
+    const d = await findDish(env, sql`${OPEN_BLR} and d.veg_type = 'veg' and 'peanut' = any(d.allergens)`);
+    await expectCode(mutateCart(env.ctx, p, { dish_id: d.id }), 'ALLERGEN_CONFLICT');
+  });
+
+  it('allows ordering from another city with an explicit warning and real ETA', async () => {
+    const p = P((await newUser(env, { diet: 'veg', city: 'Mumbai' })).userId);
+    const r001 = await getMenu(env.ctx, p, { restaurant_id: 'R001' });
+    expect(r001.eligible_dishes).toBeGreaterThan(0);
+    expect(r001.notes.join(' ')).toMatch(/is in Bengaluru but your delivery address is in Mumbai \(about \d+ km away\)/);
+    const d0001 = r001.dishes.find((d) => d.dish_id === 'D0001')!;
+    expect(d0001.eligible).toBe(true);
+    expect(d0001.eta_minutes!).toBeGreaterThan(1000);
+    expect(d0001.warnings.join(' ')).toMatch(/delivery estimates reflect that distance/);
+
+    const added = await mutateCart(env.ctx, p, { dish_id: 'D0001' });
+    expect(added.cart.items[0].dish_id).toBe('D0001');
+    expect(added.cart.checkout_eligible).toBe(true);
+    expect(added.cart.warnings.join(' ')).toMatch(/is in Bengaluru/);
+    const preview = await previewOrder(env.ctx, p, {});
+    expect(preview.warnings.join(' ')).toMatch(/is in Bengaluru/);
+    expect(preview.eta_minutes!).toBeGreaterThan(1000);
+    const placed = await placeOrder(env.ctx, p, { confirmation_id: preview.confirmation_id });
+    expect(placed.status).toBe('PLACED');
+
+    const other = await searchRestaurants(env.ctx, p, { city: 'Bengaluru' });
+    expect(other.results.length).toBeGreaterThan(0);
+    expect(other.notes.join(' ')).toMatch(/your delivery address is in Mumbai/);
+    expect((await searchRestaurants(env.ctx, p, { city: 'Bengaluru', max_eta_minutes: 60 })).results).toHaveLength(0);
+    const home = await searchRestaurants(env.ctx, p, {});
+    expect(home.results.every((r) => r.city === 'Mumbai')).toBe(true);
+  });
+
+  it('keeps safety rules for cross-city orders', async () => {
+    const p = P((await newUser(env, { diet: 'veg', allergens: ['peanut'], city: 'Delhi' })).userId);
+    const chicken = await findDish(env, sql`${OPEN_BLR} and d.veg_type = 'nonveg'`);
+    await expectCode(mutateCart(env.ctx, p, { dish_id: chicken.id }), 'DIET_CONFLICT');
+    const peanut = await findDish(env, sql`${OPEN_BLR} and d.veg_type = 'veg' and 'peanut' = any(d.allergens)`);
+    await expectCode(mutateCart(env.ctx, p, { dish_id: peanut.id }), 'ALLERGEN_CONFLICT');
+    const closed = await findDish(env, sql`not r.is_open and r.city = 'Bengaluru' and d.veg_type = 'veg' and not ('peanut' = any(d.allergens))`);
+    await expectCode(mutateCart(env.ctx, p, { dish_id: closed.id }), 'RESTAURANT_CLOSED');
+    const ok = await findDish(env, sql`${OPEN_BLR} and d.veg_type = 'veg' and not ('peanut' = any(d.allergens))`);
+    await expectCode(mutateCart(env.ctx, p, { dish_id: ok.id, constraints: { max_eta_minutes: 60 } }), 'CONSTRAINT_VIOLATION');
+    expect((await viewCart(env.ctx, p)).cart.items).toHaveLength(0);
+  });
+
+  it('cannot order for an unserved city without delivery coordinates', async () => {
+    const p = P((await newUser(env, { diet: 'veg', city: 'Kolkata' })).userId);
+    const d = await findDish(env, sql`${OPEN_BLR} and d.veg_type = 'veg'`);
+    await expectCode(mutateCart(env.ctx, p, { dish_id: d.id }), 'NO_DELIVERY_ADDRESS');
+    expect((await viewCart(env.ctx, p)).cart.items).toHaveLength(0);
   });
 });
