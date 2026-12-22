@@ -635,6 +635,12 @@ describe('Genie over session → HTTP MCP', () => {
       });
     expect((await post(10000, 'no')).status).toBe(403);
     expect((await post(100, 'yes')).status).toBe(400);
+    expect((await post(8001, 'yes')).status).toBe(400);
+    if (!process.env.GEMINI_API_KEY || process.env.GENIE_MODE === 'rules') {
+      const disabled = await post(8000, 'yes');
+      expect(disabled.status).toBe(503);
+      expect((await disabled.json()).error.code).toBe('DICTATION_UNAVAILABLE');
+    }
     expect((await post(480001, 'yes')).status).toBe(413);
   });
   async function together() {

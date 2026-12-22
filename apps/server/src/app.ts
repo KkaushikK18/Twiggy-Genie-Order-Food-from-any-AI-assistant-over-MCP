@@ -206,9 +206,9 @@ export function createApp(ctx: CommerceContext, config: ServerConfig, log: (msg:
       res.set('Cache-Control', 'no-store');
       const fail = (status: number, code: string, message: string) =>
         res.status(status).json({ error: { code, message, retryable: status >= 500, next_actions: [] } });
-      if (!dictationAvailable()) return fail(503, 'DICTATION_UNAVAILABLE', 'Cloud dictation is turned off on this server.');
       if (!Buffer.isBuffer(req.body) || req.body.length < 8000 || req.body.length % 2)
         return fail(400, 'VALIDATION_ERROR', 'The recording was too short or not in the expected format.');
+      if (!dictationAvailable()) return fail(503, 'DICTATION_UNAVAILABLE', 'Cloud dictation is turned off on this server.');
       try {
         const transcript = await transcribe(req.body, req.query.lang === 'hi-IN' ? 'hi-IN' : 'en-IN');
         if (transcript) return res.json({ transcript });
