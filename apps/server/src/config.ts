@@ -7,6 +7,8 @@ export interface ServerConfig {
   allowedHosts: string[];
   evalTokenTtlMs: number;
   evalTokenRatePerMinute: number;
+  /** Signup/login attempts per IP per minute. Default 20. */
+  authRatePerMinute?: number;
   simulatorOffsetsSeconds: [number, number, number, number];
   simulatorTickMs: number;
   openHoursPolicy: 'enforce' | 'ignore';
@@ -36,6 +38,7 @@ export function loadServerConfig(): ServerConfig {
     allowedHosts: list(process.env.ALLOWED_HOSTS),
     evalTokenTtlMs: Number(process.env.EVAL_TOKEN_TTL_HOURS ?? 72) * 3600_000,
     evalTokenRatePerMinute: Number(process.env.EVAL_TOKEN_RATE_PER_MINUTE ?? 120),
+    authRatePerMinute: Number(process.env.AUTH_RATE_PER_MINUTE ?? 20),
     simulatorOffsetsSeconds: offsets as [number, number, number, number],
     simulatorTickMs: Number(process.env.SIMULATOR_TICK_MS ?? 2000),
     openHoursPolicy: policy,

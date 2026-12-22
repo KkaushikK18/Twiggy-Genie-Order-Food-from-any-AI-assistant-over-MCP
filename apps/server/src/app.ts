@@ -146,7 +146,7 @@ export function createApp(ctx: CommerceContext, config: ServerConfig, log: (msg:
   );
 
   // ---------- web auth ----------
-  const authLimiter = rateLimit({ windowMs: 60_000, limit: 20, standardHeaders: 'draft-8', legacyHeaders: false });
+  const authLimiter = rateLimit({ windowMs: 60_000, limit: config.authRatePerMinute ?? 20, standardHeaders: 'draft-8', legacyHeaders: false });
   const setSessionCookie = (res: Response, token: string) =>
     res.cookie(SESSION_COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: config.secureCookies, maxAge: SESSION_TTL_MS, path: '/' });
   const browserGuard = (req: Request, res: Response, next: NextFunction) => {
