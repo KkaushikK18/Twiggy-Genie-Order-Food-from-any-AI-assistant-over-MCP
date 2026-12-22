@@ -1,0 +1,96 @@
+import { useEffect, useRef } from 'react';
+import { ArrowUp, Mic, Square, Volume2, VolumeX, X } from 'lucide-react';
+import { useApp } from '../../state/AppState.js';
+import { useVoice } from '../../hooks/useVoice.js';
+
+export function Composer({ startVoice = false }: { startVoice?: boolean }) {
+  const { draft, setDraft, send, genieBusy, issue, setIssue, lang, setLang, speaking, setSpeaking, silence, user } = useApp();
+  const voice = useVoice();
+  const input = useRef<HTMLInputElement>(null);
+  const started = useRef(false);
+
+  useEffect(() => {
+    if (startVoice && !started.current) {
+      started.current = true;
+      voice.toggle();
+    } else input.current?.focus({ preventScroll: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <footer className="composer">
+      {issue && (
+        <div className="composer-alert" role="alert">
+          <span>{issue}</span>
+          <button aria-label="Dismiss" onClick={() => setIssue('')}>
+            <X size={14} />
+          </button>
+        </div>
+      )}
+      {voice.listening && (
+        <div className="listening-bar" role="status">
+          <span className="wave" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+            <i />
+          </span>
+          <span className="listening">{voice.transcribing ? 'Transcribing…' : 'Listening'}</span>
+          <small>Speech may be processed online. Review the text before sending.</small>
+          <button onClick={voice.cancel}>Cancel</button>
+        </div>
+      )}
+      <div className="speech">
+        <select aria-label="Speech language" value={lang} disabled={voice.listening} onChange={(e) => setLang(e.target.value)}>
+          <option value="en-IN">English · IN</option>
+          <option value="hi-IN">हिन्दी · IN</option>
+        </select>
+        <button
+          aria-pressed={speaking}
+          onClick={() => {
+            if (!window.speechSynthesis) return setIssue('Spoken replies are unavailable in this browser.');
+            setSpeaking(!speaking);
+          }}
+        >
+          {speaking ? <Volume2 size={14} /> : <VolumeX size={14} />} {speaking ? 'Mute' : 'Read aloud'}
+        </button>
+        {speaking && <button onClick={silence}>Stop audio</button>}
+        {!voice.listening && user && voice.alternate && (
+          <button disabled={genieBusy} onClick={() => void voice.cloud()}>
+            Gemini dictation
+          </button>
+        )}
+      </div>
+      <form
+        className="compose"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!voice.listening) void send(draft);
+        }}
+      >
+        <input
+          ref={input}
+          aria-label="Message Genie"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          maxLength={600}
+          placeholder={voice.listening ? 'Listening…' : 'Ask Genie for a dish, budget or delivery time…'}
+        />
+        <button
+          type="button"
+          className={voice.listening ? 'mic on' : 'mic'}
+          disabled={genieBusy || voice.transcribing}
+          aria-label={voice.listening ? 'Stop listening' : 'Voice input'}
+          title="Your browser may process audio online. Review before sending."
+          onClick={voice.toggle}
+        >
+          {voice.listening ? <Square size={15} /> : <Mic size={16} />}
+        </button>
+        <button className="send" aria-label="Send" disabled={genieBusy || voice.listening || !draft.trim()}>
+          <ArrowUp size={17} />
+        </button>
+      </form>
+      <small className="composer-note">Simulated orders · Genie always asks before placing an order</small>
+    </footer>
+  );
+}

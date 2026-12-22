@@ -106,6 +106,25 @@ npm run smoke:mcp                 # full order over MCP with the official SDK cl
 | `npm run smoke:mcp [url]` | MCP smoke test against a running server |
 | `npm run eval:regression [url]` | 82 direct-MCP guardrail scenarios (no LLM) |
 
+## Web app
+
+The signed-in home page is a food discovery page ported from the v0 design (`frontend/`, kept as the visual reference): greeting with IST date and meal period, contextual Genie suggestion with weather credit, the 8 catalogue cuisines, filter chips, "Handpicked by Genie", group and voice banners, restaurants near you and mood collections. Genie is available from the search box ("Ask Genie: …"), a floating mascot, a side drawer and a full workspace at `/genie`; all of them share one conversation, one cart and one event stream.
+
+- **One cart.** Manual Add/quantity buttons call `POST /api/cart/items` (the same `mutateCart` behind the MCP `add_to_cart` tool) with `expected_version` and a `request_id`; Genie edits go through its MCP client. Both update the same shared state, so "make it two" in Genie changes the homepage stepper, header bag and drawer.
+- **Checkout is unchanged.** "Review order" sends the existing `preview` turn and the approval card sends a fresh explicit `yes`; the confirmation secret never reaches the browser. Above ₹2,000 (or above the default budget) a visibly different second approval is required.
+- **Discovery** uses one new read-only endpoint, `GET /api/discover`, which runs `searchRestaurants` once (all diet, allergen, price, spice, rating and ETA rules hold per dish) and ranks eligible dishes deterministically (past delivered orders, meal period/weather category, rating, ETA, diversity). No model calls on page load.
+- **Images.** `apps/web/public/{dish,restaurant,category}-images.json` map every dish (3,000), restaurant (120) and cuisine (8) to local WebP files. Covers that show meat or egg are swapped for an eligible dish photo for vegetarian, Jain and eggetarian users. Missing images fall back to a neutral tile, never an unrelated photo.
+- **Routes:** `/`, `/restaurants/:id`, `/genie`, `/orders`, `/orders/:id` (served by the SPA fallback). Group invites keep using `/#join=<token>`.
+
+Verification commands (server running on :3000, local test data only):
+
+```bash
+npm run verify:assets   # every mapping resolves to a file, in public/ and dist/
+npm run test:e2e        # 15 browser checks: auth, filters, manual↔Genie cart, safety, checkout, high value, tracking, mobile
+npm run test:day3       # two-browser group order + voice controls
+npm run qa:screens      # screenshots into qa/screenshots (git-ignored)
+```
+
 ## Day 3 shared ordering
 
 Open [the local app](http://localhost:3000) after running the database migration, web build and server. Choose **Group** to start a shared cart. Select **See picks** for city and meal-time recommendations. Use the microphone to dictate a draft or **Read aloud** to hear replies. See the [Day 3 demo and verification notes](docs/day3.md).

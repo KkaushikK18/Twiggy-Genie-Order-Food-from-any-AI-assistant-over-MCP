@@ -48,6 +48,7 @@ import type { ServerConfig } from './config.js';
 import { GroupAction, groupAction, groupView, broadcastGroup } from '@twiggy/commerce';
 import { installGenie } from './genie/routes.js';
 import { createMcpRoute } from './mcp.js';
+import { discover } from './discover.js';
 
 type Handler = (req: AuthedRequest, res: Response) => Promise<unknown>;
 
@@ -280,6 +281,14 @@ export function createApp(ctx: CommerceContext, config: ServerConfig, log: (msg:
     authed,
     wrap(async (req, res) =>
       res.json(await searchRestaurants(ctx, p(req), parse(SearchRestaurantsInput, coerceQuery(req.query as Record<string, unknown>)))),
+    ),
+  );
+  // Read-only homepage aggregation over the same search used by the MCP tool.
+  app.get(
+    '/api/discover',
+    authed,
+    wrap(async (req, res) =>
+      res.json(await discover(ctx, p(req), parse(SearchRestaurantsInput, coerceQuery(req.query as Record<string, unknown>)))),
     ),
   );
   app.get(

@@ -62,12 +62,14 @@ try {
   await g.getByText('Locked for review', { exact: true }).waitFor();
   await h.locator('.partyActions .primary').click();
   await h.locator('.review .primary').click();
-  await g.getByText(/^(PLACED|ACCEPTED|PREPARING)$/).waitFor();
+  await g.locator('.partyTotal strong').getByText(/^(placed|accepted|preparing)$/i).waitFor();
   assert.equal((await (await g.request.get(base + '/api/orders')).json()).orders.length, 0);
   const orders = (await (await h.request.get(base + '/api/orders')).json()).orders;
   assert.equal(orders.length, 1);
   console.log('PASS two browsers, invite, SSE, checkout, guest status, mobile/tablet/desktop');
   await btn(g, 'Close group').click();
+  // The Genie composer now lives in the Genie drawer.
+  await btn(g, 'Ask Genie').click();
   // Synthetic device events exercise the browser controls without collecting audio.
   await g.evaluate(() => {
     window.spoken = [];

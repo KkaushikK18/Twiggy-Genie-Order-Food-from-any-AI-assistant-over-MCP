@@ -73,3 +73,10 @@ The Render service follows `main` for application deployments. Blueprint changes
 - Untracked allergies (fish, sesame, mustard, celery, sulphite) and unmapped terms are screened by whole-word dish-name matching. Matches block; other dishes carry a "checked by its name only" warning, and Genie states the caveat. Misspelt allergens map to tracked ones; approximate matches are also kept for name screening.
 - Signup/login rate limit is configurable (`AUTH_RATE_PER_MINUTE`, default 20).
 - Verified locally: typecheck, 116/116 tests, MCP smoke, 87/87 regression scenarios, rules-only official eval 35/40 with 0 violations (not committed as evidence because the tree was dirty).
+## 2026-12-22 premium frontend integration (not yet committed)
+
+- v0 homepage ported into apps/web (plain CSS, no Tailwind); old single-file UI replaced by components under `apps/web/src` with one shared state provider.
+- Assets merged into `apps/web/public`: 46 dish photos for 3,000 dishes, 16 covers × 2 sizes for 120 restaurants, 8 category thumbnails, mascot as 128/256/512 WebP (from `frontend/public/genie-character.png`).
+- New read-only `GET /api/discover`; `usualFor` extracted to `apps/server/src/genie/memory.ts`. No other backend change; MCP tools and `/api/eval/token` untouched.
+- Verified locally: typecheck, production build, `npm test` 119/119, `npm run smoke:mcp`, `npm run eval:regression` 87/87, `npm run test:day3` (updated selectors, same assertions), `npm run test:e2e` 15/15, `npm run verify:assets` (3,000 / 120 / 8 resolved in public and dist), screenshots at 1440, 1366, 1280, 1024, 768, 390 and 360 px with no console errors or horizontal overflow.
+- Not verified: physical microphone/speaker, live Gemini mode in the new UI (rules mode was used), Render deployment of this branch, original v0 app rendered side by side (compared against its code instead).

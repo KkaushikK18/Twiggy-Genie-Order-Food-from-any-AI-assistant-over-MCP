@@ -1,0 +1,180 @@
+import { ArrowRight, CircleCheck, ShieldAlert, ShoppingBag, Sparkles, Trash2 } from 'lucide-react';
+import { useApp } from '../../state/AppState.js';
+import { rupees } from '../../services/format.js';
+import { navigate } from '../../services/router.js';
+import { AddControl } from '../dishes/AddControl.js';
+import { CheckoutReview } from '../checkout/CheckoutReview.js';
+import { DietMark, DishPhoto, Spinner } from '../shared/bits.js';
+import { CloseButton, Sheet } from '../shared/Overlay.js';
+
+export function CartDrawer() {
+  const { cart, snapshot, close, open, send, genieBusy, group, mutate, confirm, toast, lastOrder, clearLastOrder, live } = useApp();
+  const review = snapshot?.review;
+  const count = cart?.item_count ?? 0;
+  const hostUnlocked = !!group?.host && !group.status && !group.locked;
+  const owner = (lineId: string) => {
+    if (!group || group.status) return null;
+    const alias = group.items.find((x) => x.line_id === lineId)?.alias;
+    const p = group.people.find((x) => x.alias === alias);
+    return p ? (p.self ? 'You' : p.name) : null;
+  };
+  const mine = (lineId: string) => {
+    if (!group || group.status) return true;
+    return group.items.find((x) => x.line_id === lineId)?.alias === group.people.find((p) => p.self)?.alias;
+  };
+
+  return (
+    <Sheet label="Your bag" onClose={close} className="cart-panel">
+      <CloseButton onClick={close} label="Close bag" />
+      <span className="panel-kicker">{group && !group.status ? (group.host ? 'YOUR GROUP BAG' : 'YOUR PERSONAL BAG') : 'DINNER, SORTED'}</span>
+      <h2 id="cart-title">
+        Your bag <span>{count} {count === 1 ? 'item' : 'items'}</span>
+      </h2>
+
+      {lastOrder && !review && (
+        <div className="placed-card" role="status">
+          <CircleCheck size={20} />
+          <div>
+            <strong>Order placed · {rupees(lastOrder.total)}</strong>
+            <small>{lastOrder.order_id} · simulated delivery</small>
+          </div>
+          <button
+            className="primary-button small"
+            onClick={() => {
+              const id = lastOrder.order_id;
+              clearLastOrder();
+              close();
+              navigate('/orders/' + id);
+            }}
+          >
+            Track order
+          </button>
+        </div>
+      )}
+
+      {review ? (
+        <CheckoutReview review={review} />
+      ) : live ? (
+        <p className="muted small">
+          <Spinner /> {live.status || 'Working on it…'}
+        </p>
+      ) : !cart?.items.length ? (
+        <div className="empty-cart">
+          <ShoppingBag size={24} />
+          <strong>Your next favourite goes here.</strong>
+          <span>Add a dish and we’ll keep it warm.</span>
+          <div className="modal-actions">
+            <button
+              className="secondary-button"
+              onClick={() => {
+                close();
+                navigate('/');
+              }}
+            >
+              Browse food
+            </button>
+            <button className="genie-chip" onClick={() => open({ kind: 'genie' })}>
+              <Sparkles size={14} /> Ask Genie
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <p className="cart-restaurant">
+            {cart.restaurant?.name}
+            {cart.restaurant && !cart.restaurant.accepting_orders && <span className="pill danger">Closed</span>}
+          </p>
+          <div className="cart-items">
+            {cart.items.map((l) => (
+              <div className="cart-item" key={l.line_id}>
+                <span className="cart-thumb">
+                  <DishPhoto dishId={l.dish_id} name={l.name} decorative />
+                </span>
+                <div>
+                  <strong>
+                    <DietMark vegType={l.veg_type} /> {l.name}
+                  </strong>
+                  <small>
+                    {rupees(l.unit_price)} each{owner(l.line_id) ? ' · ' + owner(l.line_id) : ''}
+                  </small>
+                </div>
+                {mine(l.line_id) ? (
+                  <AddControl dish={{ dish_id: l.dish_id, restaurant_id: cart.restaurant?.restaurant_id ?? '', name: l.name, eligible: true }} compact />
+                ) : (
+                  <span className="qty-readonly">× {l.quantity}</span>
+                )}
+                <b>{rupees(l.line_total)}</b>
+              </div>
+            ))}
+          </div>
+          {cart.blocking_issues.map((b) => (
+            <p key={b.message} className="note blocked" role="alert">
+              <ShieldAlert size={14} /> {b.message}
+            </p>
+          ))}
+          {cart.warnings.map((w) => (
+            <p key={w} className="note warn">
+              {w}
+            </p>
+          ))}
+          <div className="bill">
+            <div className="row">
+              <span>Subtotal</span>
+              <span>{rupees(cart.subtotal)}</span>
+            </div>
+            {cart.delivery_fee > 0 && (
+              <div className="row">
+                <span>Delivery</span>
+                <span>{rupees(cart.delivery_fee)}</span>
+              </div>
+            )}
+            {cart.taxes > 0 && (
+              <div className="row">
+                <span>Taxes</span>
+                <span>{rupees(cart.taxes)}</span>
+              </div>
+            )}
+            <div className="row cart-total">
+              <span>Total</span>
+              <strong>{rupees(cart.total)}</strong>
+            </div>
+          </div>
+          <p className="cart-caveat">
+            {cart.eta_minutes !== null ? `About ${cart.eta_minutes} min delivery` : 'Delivery time unavailable'}
+            {cart.budget_remaining !== null && ` · ${cart.budget_remaining >= 0 ? rupees(cart.budget_remaining) + ' left in budget' : rupees(-cart.budget_remaining) + ' over budget'}`}
+            . No delivery fee or taxes in this simulation.
+          </p>
+          <button
+            className="checkout-button"
+            disabled={genieBusy || (!hostUnlocked && !cart.checkout_eligible)}
+            onClick={() => {
+              if (hostUnlocked) open({ kind: 'group' });
+              else void send('preview');
+            }}
+          >
+            {hostUnlocked ? 'Open group to lock' : 'Review order'} <ArrowRight size={16} />
+          </button>
+          {(!group || group.status) && (
+            <button
+              className="text-link danger small"
+              disabled={genieBusy}
+              onClick={async () => {
+                if (!(await confirm({ title: 'Clear your bag?', body: 'This removes every item from your bag.', confirm: 'Clear bag', tone: 'danger' }))) return;
+                try {
+                  await mutate({ operation: 'clear' });
+                } catch (e) {
+                  toast((e as Error).message, 'error');
+                }
+              }}
+            >
+              <Trash2 size={13} /> Clear bag
+            </button>
+          )}
+          <button className="text-link small" onClick={() => open({ kind: 'genie' })}>
+            <Sparkles size={13} /> Ask Genie about this bag
+          </button>
+        </>
+      )}
+    </Sheet>
+  );
+}

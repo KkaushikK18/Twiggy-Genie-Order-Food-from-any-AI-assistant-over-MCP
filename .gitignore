@@ -12,3 +12,8 @@ test-results/
 .DS_Store
 img/
 *.md
+qa/
+Twiggy-Category-Thumbnails/
+Twiggy-Dish-Images/
+Twiggy-Restaurant-Covers/
+genie-mascot.png

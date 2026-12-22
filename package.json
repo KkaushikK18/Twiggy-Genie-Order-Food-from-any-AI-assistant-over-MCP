@@ -30,11 +30,14 @@
     "eval:regression": "tsx evals/src/run-regression.ts",
     "eval:genie": "tsx evals/src/genie.ts",
     "build:web": "vite build apps/web",
-    "build": "npm run build:web"
+    "build": "npm run build:web",
+    "test:e2e": "node scripts/frontend-e2e.mjs",
+    "qa:screens": "node scripts/frontend-qa.mjs",
+    "verify:assets": "node scripts/verify-assets.mjs"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.1",
-    "@fontsource/fraunces": "^5.3.2",
+    "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
     "@modelcontextprotocol/client": "^2.6.0",
     "@modelcontextprotocol/express": "^2.0.3",
     "@modelcontextprotocol/node": "^2.1.3",

@@ -5,6 +5,7 @@ import { rateLimit } from 'express-rate-limit';
 
 import { apiTokens, profiles, genieThreads as threads } from '@twiggy/db';
 import { mealContext } from './context.js';
+import { usualFor } from './memory.js';
 import {
   loadUserContext,
   createApiToken,
@@ -51,14 +52,7 @@ export function installGenie(app: Express, ctx: CommerceContext, auth: RequestHa
     if (!secret || secret.expires <= ctx.now().getTime() || secret.revision !== row.revision) delete state.review;
     return { row, state };
   }
-  async function usual(id: string): Promise<Usual | undefined> {
-    const result =
-      await db.execute(sql`select i.dish_id dish,o.restaurant_id restaurant,max(i.dish_name) as name,count(distinct o.id)::int as count
- from orders o join order_items i on o.id=i.order_id join genie_threads t on t.user_id=o.user_id
- where o.user_id=${id} and o.status='DELIVERED' and t.memory and (t.forget_before is null or o.placed_at>t.forget_before)
- group by i.dish_id,o.restaurant_id having count(distinct o.id)>=2 order by count(distinct o.id) desc,max(o.placed_at) desc limit 1`);
-    return result.rows[0] as Usual | undefined;
-  }
+  const usual = (id: string): Promise<Usual | undefined> => usualFor(db, id);
   app.get('/api/chat', auth, async (req: AuthedRequest, res) => {
     if (req.authVia !== 'session') return res.sendStatus(403);
     const userId = req.userId!;
