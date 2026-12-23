@@ -20,6 +20,8 @@ const filter = args.find((a) => a.startsWith('--filter='))?.slice(9);
 
 const judge = args.includes('--judge');
 const ds = loadConfiguredDataset();
+const outputDir = args.find(arg => arg.startsWith('--out-dir='))?.slice('--out-dir='.length);
+const runnerDirty = Boolean(execSync('git status --porcelain', { cwd: REPO_ROOT, encoding: 'utf8' }).trim());
 const now = new Date();
 const istMinute = (now.getUTCHours() * 60 + now.getUTCMinutes() + 330) % 1440;
 const available = buildScenarios(ds);
@@ -87,6 +89,8 @@ const summary = {
   note: 'No LLM. Separate from the official intent evaluation. Fixtures chosen from the official dataset in eval code only.',
   base_url: base,
   commit,
+  runner_dirty: runnerDirty,
+  model_cost_usd: 0,
   catalogue_version: catalogueVersion(ds),
   ran_at: now.toISOString(),
   ist_minute_of_day: istMinute,
@@ -101,7 +105,7 @@ const summary = {
   latency_ms: { p50: pct(50), p95: pct(95), max: lat[lat.length - 1] ?? 0 },
 };
 
-const dir = resolve(REPO_ROOT, 'evals/results/regression');
+const dir = outputDir ? resolve(outputDir) : resolve(REPO_ROOT, 'evals/results/regression');
 mkdirSync(dir, { recursive: true });
 const stamp = reportName + '-' + now.toISOString().replace(/[:.]/g, '-');
 writeFileSync(resolve(dir, `${stamp}.jsonl`), rows.map((r) => JSON.stringify(r)).join('\n') + '\n');

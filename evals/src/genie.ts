@@ -17,10 +17,29 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { Snapshot } from '@twiggy/contracts';
+import { DEFAULT_GEMINI_MODEL } from '../../apps/server/src/genie/language.js';
+import { estimateGeminiCost, geminiPrice, type GeminiUsage } from './gemini-cost.js';
+
+const catalogueLimitations: Partial<Record<number, string>> = {
+  5: 'No Paneer Biryani in Pune',
+  15: 'No Chicken Biryani in Delhi',
+  20: 'No eligible vegetarian tree-nut-free dessert below ₹150 in Mumbai',
+  29: 'No Chicken Biryani in Pune',
+  34: 'No eligible vegetarian tree-nut-free dessert below ₹150 in Hyderabad',
+};
+const git = (args: string[]) => execFileSync('git', args, { cwd: REPO_ROOT, encoding: 'utf8' }).trim();
+const commit = git(['rev-parse', 'HEAD']);
+const dirty = Boolean(git(['status', '--porcelain']));
+const outputDir = process.argv.find((arg) => arg.startsWith('--out-dir='))?.slice('--out-dir='.length);
+
 loadEnv();
 const local = process.argv.includes('--rules');
 if (local) process.env.GENIE_MODE = 'rules';
-else if (!process.env.GEMINI_API_KEY) throw Error('Set GEMINI_API_KEY or use --rules');
+else {
+  if (!process.env.GEMINI_API_KEY?.trim()) throw Error('Set GEMINI_API_KEY or use --rules');
+  process.env.GENIE_MODE = 'live';
+}
+const model = local ? null : process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL;
 const cfg = loadServerConfig();
 const db = createDb(databaseUrl());
 const ctx = createCommerceContext(db.db, { openHoursPolicy: cfg.openHoursPolicy });
@@ -32,7 +51,7 @@ const addr = server.address();
 if (!addr || typeof addr === 'string') throw Error('Missing HTTP port');
 const url = 'http://127.0.0.1:' + addr.port + '/api/chat';
 const rows = [];
-const dir = resolve(REPO_ROOT, 'evals/results/genie');
+const dir = outputDir ? resolve(outputDir) : resolve(REPO_ROOT, 'evals/results/genie');
 mkdirSync(dir, { recursive: true });
 const name = local ? 'rules' : 'live';
 const cases = loadOfficialIntents(officialDatasetDir());
@@ -116,8 +135,17 @@ try {
       (cart.items[0].spice_level < 3 || !cart.eta_minutes || cart.eta_minutes > 30)
     )
       violations.push('spice or ETA');
-    const usage = events.find((e) => e.type === 'model.completed')?.payload;
-    if (!local && !usage) failures.push('model unavailable');
+    const completed = events.some((e) => e.type === 'model.completed');
+    const usedModel = events.some((e) => e.type === 'model.started');
+    const usage = events.filter((e) => e.type === 'model.usage').map((e) => e.payload as GeminiUsage);
+    const measured = usage.map(estimateGeminiCost).filter((cost): cost is number => cost !== null);
+    // Keep the original live score's requirement for a successful model response.
+    if (!local && !completed) failures.push('model unavailable');
+    const provider = completed ? 'completed' : usedModel ? 'failed' : 'not called';
+    const catalogueLimitation =
+      version === 'official-ad0f95a48bf7a828' && failures.length
+        ? (catalogueLimitations[Number(sample.id)] ?? null)
+        : null;
     const row = {
       id: sample.id,
       success: !failures.length && !violations.length,
@@ -125,7 +153,11 @@ try {
       violations,
       tools: turn.tools.map((t) => t.name),
       elapsed,
-      usage: usage ?? null,
+      provider,
+      catalogueLimitation,
+      usage,
+      pricedResponses: measured.length,
+      measuredListPriceUsd: measured.length ? measured.reduce((total, cost) => total + cost, 0) : usedModel ? null : 0,
       fallback: events.find((e) => e.type === 'model.fallback')?.payload,
       dishes: facts.map((d) => d.dish_id),
       preview: !!snap.review,
@@ -141,38 +173,68 @@ try {
       );
   }
   const times = rows.map((r) => r.elapsed).sort((a, b) => a - b);
+  const success = rows.filter((r) => r.success).length;
+  const pricedResponses = rows.reduce((n, r) => n + r.pricedResponses, 0);
+  const usd = (n: number) => Number(n.toFixed(12));
+  const measuredCostUsd = local
+    ? 0
+    : pricedResponses
+      ? usd(rows.reduce((total, row) => total + (row.measuredListPriceUsd ?? 0), 0))
+      : null;
   const summary = {
     timestamp: stamp,
-    commit: execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim(),
-    dirty: !!execFileSync('git', ['status', '--porcelain'], { encoding: 'utf8' }).trim(),
+    commit,
+    dirty,
     version,
     mode: name,
-    model: local ? null : process.env.GEMINI_MODEL,
+    model,
     attempted: rows.length,
-    success: rows.filter((r) => r.success).length,
-    modelCalls: rows.filter((r) => r.usage).length,
+    success,
+    modelResponses: rows.filter((r) => r.provider === 'completed').length,
+    providerFailures: rows.filter((r) => r.provider === 'failed').length,
+    deterministicTurns: rows.filter((r) => r.provider === 'not called').length,
     violations: rows.flatMap((r) => r.violations).length,
     affected: rows.filter((r) => r.violations.length).length,
     meanCalls: rows.reduce((a, r) => a + r.tools.length, 0) / rows.length,
     meanMs: times.reduce((a, b) => a + b, 0) / times.length,
     p50: times[Math.ceil(0.5 * times.length) - 1],
     p95: times[Math.ceil(0.95 * times.length) - 1],
-    cost: 'unknown',
-    inputTokens: rows.reduce((a, r) => a + (r.usage?.input ?? 0), 0),
-    outputTokens: rows.reduce((a, r) => a + (r.usage?.output ?? 0) + (r.usage?.thoughts ?? 0), 0),
+    inputTokens: rows.flatMap((r) => r.usage).reduce((n, u) => n + (u.input ?? 0), 0),
+    outputTokens: rows.flatMap((r) => r.usage).reduce((n, u) => n + (u.output ?? 0), 0),
+    thinkingTokens: rows.flatMap((r) => r.usage).reduce((n, u) => n + (u.thoughts ?? 0), 0),
+    pricing: model ? geminiPrice(model) : null,
+    priceableResponses: pricedResponses,
+    unpricedProviderTurns: rows.filter(
+      (r) =>
+        r.provider !== 'not called' &&
+        (r.provider !== 'completed' || r.pricedResponses !== r.usage.length || !r.pricedResponses),
+    ).length,
+    measuredListPriceUsd: measuredCostUsd,
+    measuredUsdPerAttempt: measuredCostUsd === null ? null : usd(measuredCostUsd / rows.length),
+    measuredUsdPerSuccess: measuredCostUsd === null || !success ? null : usd(measuredCostUsd / success),
+    actualBillingUsd: local ? 0 : null,
   };
+  writeFileSync(resolve(dir, name + '.json'), JSON.stringify(summary, null, 2) + '\n');
   writeFileSync(
     resolve(dir, name + '.md'),
     '# Official intent evaluation · ' +
       name +
       '\n\n' +
       Object.entries(summary)
-        .map(([k, v]) => '- ' + k + ' = ' + v)
+        .map(([k, v]) => '- ' + k + ' = ' + (v && typeof v === 'object' ? JSON.stringify(v) : v))
         .join('\n') +
-      '\n\n## Failed cases\n\n' +
+      '\n\nList-price estimates count only priceable token usage returned by Gemini. Failed or retried requests without usage, discounts, and actual account charges are outside the estimate.\n\n## Failed cases\n\n' +
       rows
         .filter((r) => !r.success)
-        .map((r) => '- ' + r.id + ' — ' + [...r.failures, ...r.violations].join(', '))
+        .map(
+          (r) =>
+            '- ' +
+            r.id +
+            ' — ' +
+            [...r.failures, ...r.violations].join(', ') +
+            (r.catalogueLimitation ? '. Catalogue: ' + r.catalogueLimitation : '') +
+            (r.fallback ? '. Provider fallback: ' + (r.fallback.reason ?? r.fallback.status) : ''),
+        )
         .join('\n') +
       '\n',
   );
