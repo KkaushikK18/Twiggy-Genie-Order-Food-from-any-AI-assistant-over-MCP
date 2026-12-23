@@ -65,6 +65,7 @@ jobs:
           npm run test:home
           npm run test:account
           npm run test:genie-ui
+          npm run test:commerce-ui
           npm run test:e2e
           npm run test:day3
           npm run test:stability

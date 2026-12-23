@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { ArrowLeft, Expand, RotateCcw, ShoppingBag, WifiOff, ShieldCheck, ChevronDown, MapPin, Clock3 } from 'lucide-react';
 import { useApp } from '../../state/AppState.js';
-import { allergenLabel, DIETS, rupees } from '../../services/format.js';
+import { allergenLabel, bagLimits, DIETS, rupees } from '../../services/format.js';
 import { MASCOT } from '../../services/images.js';
 import { navigate } from '../../services/router.js';
 import { CloseButton, Sheet } from '../shared/Overlay.js';
@@ -13,15 +13,7 @@ import { Conversation } from './Conversation.js';
 function LiveBag() {
   const { cart, user, open, genieBusy, send, snapshot } = useApp();
   if (!user) return null;
-  const limits = cart?.constraints;
-  const active = limits
-    ? [
-        limits.diet && DIETS[limits.diet],
-        ...limits.exclude_allergens.map((a) => 'No ' + allergenLabel(a).toLowerCase()),
-        limits.max_total !== null && (limits.max_total_exclusive ? 'Under ' : 'Up to ') + rupees(limits.max_total),
-        limits.max_eta_minutes !== null && 'Within ' + limits.max_eta_minutes + ' min',
-      ].filter(Boolean)
-    : [];
+  const active = bagLimits(cart?.constraints);
   return (
     <>
       <h3>

@@ -67,88 +67,172 @@ export function SortSelect({ className = 'filter-chip' }: { className?: string }
   );
 }
 
+function lockedDiet(key: keyof Filters, diet?: string) {
+  return (key === 'veg' && (diet === 'veg' || diet === 'jain')) || (key === 'jain' && diet === 'jain');
+}
 export function FilterBar() {
   const { filters, setFilters } = useDiscovery();
   const { user, open } = useApp();
   const diet = user?.profile.diet;
   // Saved restrictions are shown as locked: optional chips can never loosen them.
-  const locked = (key: keyof Filters) => (key === 'veg' && (diet === 'veg' || diet === 'jain')) || (key === 'jain' && diet === 'jain');
+  const locked = (key: keyof Filters) => lockedDiet(key, diet);
   const saved = user ? [DIETS[user.profile.diet], ...user.profile.allergens.map((a) => 'No ' + allergenLabel(a).toLowerCase())] : [];
   const optional = activeCount(filters) + (filters.cuisine ? 1 : 0) + (filters.query ? 1 : 0);
   return (
-    <section className="filter-row" aria-label="Food filters">
-      <div className="filters-scroll">
-        {CHIPS.map(({ key, label }) => {
-          const isLocked = locked(key);
-          const on = isLocked || !!filters[key];
-          return (
-            <button
-              key={key}
-              className={`filter-chip ${on ? 'selected' : ''} ${key === 'veg' ? 'veg-chip' : ''} ${isLocked ? 'locked' : ''}`}
-              aria-pressed={on}
-              aria-disabled={isLocked || undefined}
-              title={isLocked ? 'Part of your saved diet. Change it in Food preferences.' : undefined}
-              onClick={() => {
-                if (!user) return open({ kind: 'auth', mode: 'signup' });
-                if (isLocked) return;
-                setFilters((f) => ({ ...f, [key]: !f[key] }));
-              }}
-            >
-              {key === 'veg' && <span className="veg-dot" />}
-              {label}
-              {isLocked ? <Lock size={11} /> : on && <X size={13} />}
+    <>
+      <section className="filter-row" aria-label="Food filters">
+        <div className="filters-scroll">
+          <button
+            className="filter-chip all-filters"
+            onClick={() => (user ? open({ kind: 'filters' }) : open({ kind: 'auth', mode: 'signup' }))}
+          >
+            <SlidersHorizontal size={14} /> All filters{optional > 0 && <b aria-hidden="true">{optional}</b>}
+          </button>
+          {CHIPS.map(({ key, label }) => {
+            const isLocked = locked(key);
+            const conflicts = key === 'spicy' && filters.maxSpice !== undefined && filters.maxSpice < 3;
+            const on = isLocked || !!filters[key];
+            return (
+              <button
+                key={key}
+                className={`filter-chip ${on ? 'selected' : ''} ${key === 'veg' ? 'veg-chip' : ''} ${isLocked ? 'locked' : ''}`}
+                aria-pressed={on}
+                aria-disabled={isLocked || undefined}
+                title={isLocked ? 'Part of your saved diet. Change it in Food preferences.' : undefined}
+                onClick={() => {
+                  if (!user) return open({ kind: 'auth', mode: 'signup' });
+                  if (isLocked) return;
+                  if (conflicts) return open({ kind: 'filters' });
+                  setFilters((f) => ({ ...f, [key]: !f[key] }));
+                }}
+              >
+                {key === 'veg' && <span className="veg-dot" />}
+                {label}
+                {isLocked ? <Lock size={11} /> : on && <X size={13} />}
+              </button>
+            );
+          })}
+          <SortSelect />
+          {optional > 0 && (
+            <button className="filter-chip clear-chip" onClick={() => setFilters({ ...EMPTY_FILTERS, sort: filters.sort })}>
+              Clear filters
             </button>
-          );
-        })}
-        <SortSelect />
-        <button className="filter-chip all-filters" onClick={() => (user ? open({ kind: 'filters' }) : open({ kind: 'auth', mode: 'signup' }))}>
-          <SlidersHorizontal size={14} /> All filters
-        </button>
-        {optional > 0 && (
-          <button className="filter-chip clear-chip" onClick={() => setFilters({ ...EMPTY_FILTERS, sort: filters.sort })}>
-            Clear filters
+          )}
+        </div>
+        {user && (
+          <button className="diet-note" onClick={() => open({ kind: 'profile', section: 'preferences' })} title="Edit food preferences">
+            <span className="diet-lock">✓</span> Always applied: {saved.join(' · ')}
+            {user?.profile.budget ? ' · ₹' + user.profile.budget + ' default' : ''}
           </button>
         )}
-      </div>
-      {user && (
-        <button className="diet-note" onClick={() => open({ kind: 'profile', section: 'preferences' })} title="Edit food preferences">
-          <span className="diet-lock">✓</span> Always applied: {saved.join(' · ')}{user?.profile.budget ? ' · ₹' + user.profile.budget + ' default' : ''}
-        </button>
+      </section>
+      {optional > 0 && (
+        <div className="active-filters" aria-label="Applied search filters">
+          {filters.query && (
+            <button onClick={() => setFilters({ ...filters, query: undefined })}>
+              “{filters.query}” <X size={14} />
+            </button>
+          )}
+          {filters.cuisine && (
+            <button aria-label={'Remove ' + filters.cuisine} onClick={() => setFilters({ ...filters, cuisine: undefined })}>
+              {filters.cuisine}
+              <X size={14} />
+            </button>
+          )}
+          {filters.maxPrice !== undefined && (
+            <button onClick={() => setFilters({ ...filters, maxPrice: undefined })}>
+              Up to ₹{filters.maxPrice}
+              <X size={14} />
+            </button>
+          )}
+          {filters.maxEta !== undefined && (
+            <button onClick={() => setFilters({ ...filters, maxEta: undefined })}>
+              Within {filters.maxEta} min
+              <X size={14} />
+            </button>
+          )}
+          {filters.maxSpice !== undefined && (
+            <button onClick={() => setFilters({ ...filters, maxSpice: undefined })}>
+              Spice ≤ {filters.maxSpice}/5
+              <X size={14} />
+            </button>
+          )}
+          {filters.exclude?.map((a) => (
+            <button key={a} onClick={() => setFilters({ ...filters, exclude: filters.exclude?.filter((v) => v !== a) })}>
+              No {allergenLabel(a)}
+              <X size={14} />
+            </button>
+          ))}
+        </div>
       )}
-    </section>
+    </>
   );
 }
 
 export function AdvancedFilters() {
   const { filters, setFilters } = useDiscovery();
-  const { close } = useApp();
+  const { close, user } = useApp();
   const [draft, setDraft] = useState<Filters>(filters);
-  const num = (v: string) => (v === '' ? undefined : Math.max(1, Number(v)));
+  const num = (v: string) => (v === '' ? undefined : Number(v));
+  const conflict = !!draft.spicy && draft.maxSpice !== undefined && draft.maxSpice < 3;
+  const saved = user?.profile.allergens ?? [];
+  useImageMaps();
   return (
     <Sheet label="All filters" onClose={close} className="filters-sheet">
       <CloseButton onClick={close} label="Close filters" />
       <span className="panel-kicker">FIND YOUR PICK</span>
       <h2>All filters</h2>
-      <p className="sheet-note">Every filter must hold for the same dish. Your saved diet and allergies always apply on top.</p>
+      <p className="sheet-note">Find dishes that meet every choice. Your saved diet and allergies stay on.</p>
       <form
         className="form-grid"
         onSubmit={(e) => {
           e.preventDefault();
+          if (conflict) return;
           setFilters(draft);
           close();
         }}
       >
+        <div className="search-policy">
+          <Lock size={15} />
+          {[DIETS[user?.profile.diet ?? ''], ...saved.map((a) => 'No ' + allergenLabel(a).toLowerCase())].join(' · ')}
+        </div>
+        <label>
+          Cuisine
+          <select value={draft.cuisine ?? ''} onChange={(e) => setDraft({ ...draft, cuisine: e.target.value || undefined })}>
+            <option value="">All cuisines</option>
+            {categoryNames().map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </select>
+        </label>
         <label>
           Maximum dish price (₹)
-          <input type="number" min={1} inputMode="numeric" value={draft.maxPrice ?? ''} onChange={(e) => setDraft({ ...draft, maxPrice: num(e.target.value) })} placeholder="Any" />
+          <input
+            type="number"
+            min={1}
+            inputMode="numeric"
+            value={draft.maxPrice ?? ''}
+            onChange={(e) => setDraft({ ...draft, maxPrice: num(e.target.value) })}
+            placeholder="Any"
+          />
         </label>
         <label>
           Delivered within (minutes)
-          <input type="number" min={5} inputMode="numeric" value={draft.maxEta ?? ''} onChange={(e) => setDraft({ ...draft, maxEta: num(e.target.value) })} placeholder="Any" />
+          <input
+            type="number"
+            min={1}
+            inputMode="numeric"
+            value={draft.maxEta ?? ''}
+            onChange={(e) => setDraft({ ...draft, maxEta: num(e.target.value) })}
+            placeholder="Any"
+          />
         </label>
         <label>
           Maximum spice
-          <select value={draft.maxSpice ?? ''} onChange={(e) => setDraft({ ...draft, maxSpice: e.target.value === '' ? undefined : Number(e.target.value) })}>
+          <select
+            value={draft.maxSpice ?? ''}
+            onChange={(e) => setDraft({ ...draft, maxSpice: e.target.value === '' ? undefined : Number(e.target.value) })}
+          >
             <option value="">Any</option>
             {[0, 1, 2, 3, 4].map((n) => (
               <option key={n} value={n}>
@@ -163,7 +247,8 @@ export function AdvancedFilters() {
             <label key={a.id} className="check">
               <input
                 type="checkbox"
-                checked={!!draft.exclude?.includes(a.id)}
+                disabled={saved.includes(a.id)}
+                checked={saved.includes(a.id) || !!draft.exclude?.includes(a.id)}
                 onChange={(e) =>
                   setDraft({
                     ...draft,
@@ -178,16 +263,32 @@ export function AdvancedFilters() {
         <div className="toggle-row">
           {CHIPS.map(({ key, label }) => (
             <label key={key} className="check">
-              <input type="checkbox" checked={!!draft[key]} onChange={(e) => setDraft({ ...draft, [key]: e.target.checked })} />
+              <input
+                type="checkbox"
+                disabled={lockedDiet(key, user?.profile.diet)}
+                checked={lockedDiet(key, user?.profile.diet) || !!draft[key]}
+                onChange={(e) => setDraft({ ...draft, [key]: e.target.checked })}
+              />
               {label}
             </label>
           ))}
         </div>
+        {conflict && (
+          <p role="alert" className="note blocked">
+            Spicy starts at 3/5. Raise the maximum or turn off Spicy.
+          </p>
+        )}
         <div className="modal-actions">
-          <button type="button" className="secondary-button" onClick={() => setDraft({ ...EMPTY_FILTERS, sort: draft.sort, cuisine: draft.cuisine })}>
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => setDraft({ ...EMPTY_FILTERS, sort: draft.sort, query: draft.query })}
+          >
             Reset
           </button>
-          <button className="primary-button">Show results</button>
+          <button disabled={conflict} className="primary-button">
+            Show results
+          </button>
         </div>
       </form>
     </Sheet>

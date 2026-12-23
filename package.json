@@ -32,6 +32,7 @@
     "eval:genie": "tsx evals/src/genie.ts",
     "build:web": "vite build apps/web",
     "build": "npm run build:web",
+    "test:commerce-ui": "node scripts/commerce-browser.mjs",
     "test:genie-ui": "node scripts/genie-browser.mjs",
     "test:account": "node scripts/account-browser.mjs",
     "test:home": "node scripts/home-browser.mjs",

@@ -144,7 +144,9 @@ function RestaurantCard({ r, groupRestaurant }: { r: DiscoverRestaurant; groupRe
         </span>
       </a>
       <div className="restaurant-title">
-        <h3>{r.name}</h3>
+        <h3>
+          <button className="text-link" onClick={() => navigate('/restaurants/' + r.restaurant_id)}>{r.name}</button>
+        </h3>
         <span className="rating" aria-label={`Rated ${r.rating}`}>
           <Star size={13} fill="currentColor" /> {r.rating}
         </span>
@@ -158,14 +160,9 @@ function RestaurantCard({ r, groupRestaurant }: { r: DiscoverRestaurant; groupRe
             <span>{r.distance_km < 10 ? r.distance_km.toFixed(1) : Math.round(r.distance_km)} km</span>
           </>
         )}
-        {eta && (
-          <>
-            <i>·</i>
-            <span>{eta}</span>
-          </>
-        )}
       </div>
       <p className="restaurant-detail">
+        <ArrowRight size={14} />
         {r.matching_dish_count} {r.matching_dish_count === 1 ? 'dish matches' : 'dishes match'} your filters
       </p>
     </article>
@@ -324,6 +321,7 @@ export function HomePage() {
   const { filters } = useDiscovery();
   useImageMaps();
   const reloadKey = user ? JSON.stringify([user.user_id,user.profile,user.address,snapshot?.memory,snapshot?.usual,meal?.match]) : '';
+  const filtered = activeCount(filters) > 0 || !!filters.query || !!filters.cuisine;
   const { data, loading, error, retry } = useDiscover(filters, !!user, reloadKey);
   return (
     <div className={user ? "page-width content" : "page-width content guest-home"} id="home">
@@ -331,6 +329,7 @@ export function HomePage() {
       {user && <>
           <CategoryStrip />
           <FilterBar />
+          {filtered && <RestaurantsSection data={data} loading={loading} error={error} retry={retry} />}
           {!error && <PicksSection data={data} loading={loading} />}
         </>}
       {!user && <div className="guest-intro">
@@ -344,7 +343,7 @@ export function HomePage() {
         <ArrowRight size={20} />
       </button>
       {user && <>
-        <RestaurantsSection data={data} loading={loading} error={error} retry={retry} />
+        {!filtered && <RestaurantsSection data={data} loading={loading} error={error} retry={retry} />}
         <Collections data={data} />
       </>}
     </div>

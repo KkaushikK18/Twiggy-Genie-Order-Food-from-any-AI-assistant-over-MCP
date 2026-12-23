@@ -107,6 +107,13 @@ export function Conversation({ compact = false }: { compact?: boolean }) {
     el.scrollTop = Math.max(0, start);
     setAway(false);
   }, []);
+  // A new quote or second approval must start at the item list, even after a long streamed turn.
+  const quoteKey = !live && snapshot?.review ? snapshot.review.expires_at + String(snapshot.review.second) : '';
+  useEffect(() => {
+    if (!quoteKey) return;
+    follow.current = true;
+    align();
+  }, [quoteKey, align]);
   const jump = useCallback(() => {
     const el = feed.current;
     if (el) {
@@ -118,11 +125,11 @@ export function Conversation({ compact = false }: { compact?: boolean }) {
   useEffect(() => {
     if (!lastId) return;
     const observer = new ResizeObserver(() => {
-      if (follow.current) align();
+      if (follow.current || quoteKey) align();
     });
     observer.observe(feed.current!);
     return () => observer.disconnect();
-  }, [lastId, align]);
+  }, [lastId, align, quoteKey]);
   useEffect(() => {
     if (live?.sent) jump();
   }, [live?.sent, jump]);

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Clock3, MapPin, Search, ShieldAlert, ShoppingBag, Sparkles, Star, UsersRound } from 'lucide-react';
-import type { GetMenuOutput } from '@twiggy/contracts';
+import type { GetMenuOutput, SearchRestaurantsOutput } from '@twiggy/contracts';
 import { useApp } from '../../state/AppState.js';
+import { activeCount, toSearchParams, useDiscovery } from '../../state/discovery.js';
 import { api, query } from '../../services/api.js';
-import { allergenLabel, rupees } from '../../services/format.js';
+import { allergenLabel, etaRange, rupees } from '../../services/format.js';
 import { coverConflicts, useImageMaps } from '../../services/images.js';
 import { navigate } from '../../services/router.js';
 import { AddControl } from '../dishes/AddControl.js';
@@ -12,6 +13,12 @@ import { DietMark, DishPhoto, EmptyState, ErrorState, RestaurantPhoto, SpiceLeve
 export function RestaurantPage({ id }: { id: string }) {
   const { user, open, cart, setDraft } = useApp();
   useImageMaps();
+  const { filters } = useDiscovery();
+  const hasFilters = !!(activeCount(filters) || filters.query || filters.cuisine);
+  const [matchOnly, setMatchOnly] = useState(hasFilters);
+  const [matches, setMatches] = useState<Set<string> | null>(null);
+  const [sort, setSort] = useState('menu');
+  const matchQuery = hasFilters ? query({ ...toSearchParams(filters), include_closed: true, limit: 20, dishes_per_restaurant: 25 }) : '';
   const [menu, setMenu] = useState<GetMenuOutput | null>(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -22,19 +29,46 @@ export function RestaurantPage({ id }: { id: string }) {
   useEffect(() => {
     if (!user) return;
     const controller = new AbortController();
-    setError(''); setMenu(null);
-    api<GetMenuOutput>(`restaurants/${encodeURIComponent(id)}/menu`, { signal: controller.signal })
-      .then(setMenu)
+    setError('');
+    setMenu(null);
+    const opts = { signal: controller.signal };
+    // Use server matches for the current city rather than approximating policy in the browser.
+    Promise.all([
+      api<GetMenuOutput>(`restaurants/${encodeURIComponent(id)}/menu`, opts),
+      matchQuery ? api<SearchRestaurantsOutput>('restaurants' + matchQuery, opts) : null,
+    ])
+      .then(([data, search]) => {
+        if (controller.signal.aborted) return;
+        const match = search?.results.find((r) => r.restaurant_id === id);
+        setMatches(search ? new Set(match?.matching_dishes.map((d) => d.dish_id)) : null);
+        setMenu(data);
+      })
       .catch((e) => (e as Error).name !== 'AbortError' && setError((e as Error).message));
     return () => controller.abort();
-  }, [id, user, attempt]);
+  }, [id, user, attempt, matchQuery]);
 
   const dishes = useMemo(() => {
     const t = text.trim().toLowerCase();
-    return (menu?.dishes ?? []).filter(
-      (d) => (!t || d.name.toLowerCase().includes(t)) && (!vegOnly || d.veg_type === 'veg') && (!eligibleOnly || d.eligible),
+    const result = (menu?.dishes ?? []).filter(
+      (d) =>
+        (!matchOnly || !matches || matches.has(d.dish_id)) &&
+        (!t || d.name.toLowerCase().includes(t)) &&
+        (!vegOnly || d.veg_type === 'veg') &&
+        (!eligibleOnly || d.eligible),
     );
-  }, [menu, text, vegOnly, eligibleOnly]);
+    if (sort === 'price') result.sort((a, b) => a.price - b.price);
+    if (sort === 'eta') result.sort((a, b) => (a.eta_minutes ?? Infinity) - (b.eta_minutes ?? Infinity));
+    if (sort === 'rating') result.sort((a, b) => b.rating - a.rating);
+    if (sort === 'mild') result.sort((a, b) => a.spice_level - b.spice_level);
+    return result;
+  }, [menu, text, vegOnly, eligibleOnly, matches, matchOnly, sort]);
+  const resetMenu = () => {
+    setText('');
+    setVegOnly(false);
+    setEligibleOnly(false);
+    setMatchOnly(false);
+    setSort('menu');
+  };
 
   if (!user) return null;
   if (error)
@@ -44,21 +78,41 @@ export function RestaurantPage({ id }: { id: string }) {
       </div>
     );
   const r = menu?.restaurant;
-  const etas = (menu?.dishes ?? []).filter((d) => d.eligible && d.eta_minutes !== null).map((d) => d.eta_minutes!);
+  const etas = dishes.filter((d) => d.eligible && d.eta_minutes !== null).map((d) => d.eta_minutes!);
   const conflict = r ? coverConflicts(r.restaurant_id, user.profile.diet) : false;
-  const firstEligible = menu?.dishes.find((d) => d.eligible)?.dish_id ?? null;
+  const firstEligible = dishes.find((d) => d.eligible)?.dish_id ?? null;
+  const filterSummary = [
+    filters.query,
+    filters.cuisine,
+    filters.veg && 'Vegetarian',
+    filters.jain && 'Jain-friendly',
+    filters.under300 && 'Under ₹300',
+    filters.within30 && 'Within 30 min',
+    filters.rating4 && '4.0+ restaurant rating',
+    filters.spicy && 'Spicy',
+    filters.maxPrice && 'Up to ' + rupees(filters.maxPrice),
+    filters.maxEta && 'Within ' + filters.maxEta + ' min',
+    filters.maxSpice !== undefined && 'Spice ≤ ' + filters.maxSpice + '/5',
+    ...(filters.exclude ?? []).map((a) => 'No ' + allergenLabel(a).toLowerCase()),
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const cartHere = cart?.restaurant?.restaurant_id === id ? cart : null;
 
   return (
     <div className="restaurant-page">
       <div className="page-width">
-        <button className="back-link" onClick={() => (history.length > 1 ? history.back() : navigate('/'))}>
+        <button className="back-link" onClick={() => navigate('/')}>
           <ArrowLeft size={16} /> Back to restaurants
         </button>
       </div>
       <div className="page-width restaurant-hero">
         <div className="restaurant-banner">
-          {r ? <RestaurantPhoto id={r.restaurant_id} name={r.name} size="banner" eager dishFallback={conflict ? firstEligible : null} /> : <div className="skeleton fill" />}
+          {r ? (
+            <RestaurantPhoto id={r.restaurant_id} name={r.name} size="banner" eager dishFallback={conflict ? firstEligible : null} />
+          ) : (
+            <div className="skeleton fill" />
+          )}
         </div>
         <div className="restaurant-summary">
           {r ? (
@@ -81,7 +135,7 @@ export function RestaurantPage({ id }: { id: string }) {
                   <>
                     <i>·</i>
                     <span>
-                      <Clock3 size={13} /> {Math.min(...etas)}–{Math.max(...etas)} min
+                      <Clock3 size={13} /> {etaRange(Math.min(...etas), Math.max(...etas))}
                     </span>
                   </>
                 )}
@@ -128,6 +182,13 @@ export function RestaurantPage({ id }: { id: string }) {
         <section aria-labelledby="menu-heading">
           <div className="menu-tools">
             <h2 id="menu-heading">Menu</h2>
+            <select aria-label="Sort menu" value={sort} onChange={(e) => setSort(e.target.value)}>
+              <option value="menu">Menu order</option>
+              <option value="price">Lowest price</option>
+              <option value="eta">Fastest delivery</option>
+              <option value="rating">Highest rated</option>
+              <option value="mild">Mildest first</option>
+            </select>
             <label className="search-box menu-search">
               <Search size={16} />
               <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Search this menu" aria-label="Search this menu" />
@@ -135,10 +196,36 @@ export function RestaurantPage({ id }: { id: string }) {
             <button className={`filter-chip ${vegOnly ? 'selected' : ''}`} aria-pressed={vegOnly} onClick={() => setVegOnly(!vegOnly)}>
               <span className="veg-dot" /> Veg only
             </button>
-            <button className={`filter-chip ${eligibleOnly ? 'selected' : ''}`} aria-pressed={eligibleOnly} onClick={() => setEligibleOnly(!eligibleOnly)}>
+            <button
+              className={`filter-chip ${eligibleOnly ? 'selected' : ''}`}
+              aria-pressed={eligibleOnly}
+              onClick={() => setEligibleOnly(!eligibleOnly)}
+            >
               Only dishes I can order
             </button>
           </div>
+          {menu && (
+            <div className="menu-result-count">
+              <span role="status">
+                {dishes.length} of {menu.dishes.length} dishes
+              </span>
+              {matches && matchOnly && <span className="menu-filter-summary">{filterSummary}</span>}
+              {matches && (
+                <button
+                  aria-pressed={matchOnly}
+                  className={matchOnly ? 'filter-chip selected' : 'filter-chip'}
+                  onClick={() => setMatchOnly(!matchOnly)}
+                >
+                  Search matches · {matches.size}
+                </button>
+              )}
+              {(text || vegOnly || eligibleOnly || matchOnly) && (
+                <button className="text-link" onClick={resetMenu}>
+                  Show full menu
+                </button>
+              )}
+            </div>
+          )}
           {!menu ? (
             <div className="menu-grid">
               {Array.from({ length: 6 }, (_, i) => (
@@ -146,11 +233,21 @@ export function RestaurantPage({ id }: { id: string }) {
               ))}
             </div>
           ) : dishes.length === 0 ? (
-            <EmptyState title="No dishes match" body="Try clearing the menu search or filters." />
+            <EmptyState
+              title="No dishes match"
+              body="Try clearing the menu search or filters. Your saved restrictions still apply."
+              action="Reset menu"
+              onAction={resetMenu}
+            />
           ) : (
             <div className="menu-grid">
               {dishes.map((d) => (
-                <article data-menu-dish={d.dish_id} data-venue={d.restaurant_id} key={d.dish_id} className={`menu-item ${d.eligible ? '' : 'ineligible'}`}>
+                <article
+                  data-menu-dish={d.dish_id}
+                  data-venue={d.restaurant_id}
+                  key={d.dish_id}
+                  className={`menu-item ${d.eligible ? '' : 'ineligible'}`}
+                >
                   <div className="menu-copy">
                     <div className="menu-name">
                       <DietMark vegType={d.veg_type} />
@@ -162,18 +259,24 @@ export function RestaurantPage({ id }: { id: string }) {
                     <div className="dish-meta">
                       <SpiceLevel level={d.spice_level} />
                       <span>
-                        <Clock3 size={12} /> {d.eta_minutes ?? d.prep_minutes} min
+                        <Clock3 size={12} /> {d.eta_minutes === null ? 'Prep ' + d.prep_minutes + ' min' : d.eta_minutes + ' min'}
                       </span>
                       <span>
                         <Star size={12} fill="currentColor" /> {d.rating}
                       </span>
                       {d.jain_friendly && <span className="pill">Jain</span>}
                     </div>
-                    <p className="allergen-line">{d.allergens.length ? 'Contains ' + d.allergens.map(allergenLabel).join(', ').toLowerCase() : 'No listed allergens'}</p>
-                    {!d.eligible && <p className="blocked-line">{d.blocked_reasons[0]}</p>}
+                    <p className="allergen-line">
+                      {d.allergens.length ? 'Contains ' + d.allergens.map(allergenLabel).join(', ').toLowerCase() : 'No listed allergens'}
+                    </p>
+                    {!d.eligible && <p className="blocked-line">{d.blocked_reasons.join(' · ')}</p>}
                   </div>
                   <div className="menu-photo">
-                    <button className="photo-button" onClick={() => open({ kind: 'dish', dish: d, restaurantName: r?.name })} aria-label={`View ${d.name}`}>
+                    <button
+                      className="photo-button"
+                      onClick={() => open({ kind: 'dish', dish: d, restaurantName: r?.name })}
+                      aria-label={`View ${d.name}`}
+                    >
                       <DishPhoto dishId={d.dish_id} name={d.name} decorative />
                     </button>
                     <AddControl dish={d} compact />
@@ -206,12 +309,23 @@ export function RestaurantPage({ id }: { id: string }) {
               </button>
             </>
           ) : cart?.items.length ? (
-            <p className="muted small">Your bag has items from {cart.restaurant?.name}. Adding from here will ask before replacing them.</p>
+            <>
+              <p className="muted small">Your bag has items from {cart.restaurant?.name}. Adding from here will ask before replacing them.</p>
+              <button className="secondary-button" onClick={() => open({ kind: 'cart' })}>
+                View bag
+              </button>
+            </>
           ) : (
             <p className="muted small">Add a dish to start your bag.</p>
           )}
         </aside>
       </div>
+      {cartHere?.item_count ? (
+        <button className="menu-bag-bar" onClick={() => open({ kind: 'cart' })}>
+          <ShoppingBag size={18} />
+          {cartHere.item_count} in bag · {rupees(cartHere.total)} <strong>View bag →</strong>
+        </button>
+      ) : null}
     </div>
   );
 }

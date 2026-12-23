@@ -99,9 +99,9 @@ try {
     // Saved veg diet cannot be switched off from the chip
     const veg = page.getByRole('button', { name: /Veg only/ });
     assert.equal(await veg.getAttribute('aria-disabled'), 'true');
-    await page.getByRole('button', { name: 'Biryani' }).click();
+    await page.getByRole('button', { name: 'Biryani', exact: true }).click();
     await page.getByRole('heading', { name: 'Biryani near you' }).waitFor();
-    assert.equal(await page.getByRole('button', { name: 'Biryani' }).getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.getByRole('button', { name: 'Biryani', exact: true }).getAttribute('aria-pressed'), 'true');
     pass(`8 real categories, local dish photos, combined filters hold per dish (${all.picks.length} picks, ${all.restaurants.length} restaurants), saved diet locked`);
     await page.context().close();
   }
