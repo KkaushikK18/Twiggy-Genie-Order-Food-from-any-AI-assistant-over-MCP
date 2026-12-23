@@ -32,6 +32,7 @@
     "eval:genie": "tsx evals/src/genie.ts",
     "build:web": "vite build apps/web",
     "build": "npm run build:web",
+    "test:home": "node scripts/home-browser.mjs",
     "test:e2e": "node scripts/frontend-e2e.mjs",
     "qa:screens": "node scripts/frontend-qa.mjs",
     "verify:ready": "tsx scripts/verify-ready.ts",

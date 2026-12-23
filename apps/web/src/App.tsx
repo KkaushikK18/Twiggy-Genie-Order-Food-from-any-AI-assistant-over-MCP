@@ -1,11 +1,10 @@
-import {rupees} from './services/format.js';
 import { useEffect } from 'react';
 import { AppProvider, useApp } from './state/AppState.js';
 import { DiscoveryProvider } from './state/discovery.js';
 import { useRoute } from './services/router.js';
 import { loadImageMaps } from './services/images.js';
 import { Header } from './components/navigation/Header.js';
-import { Footer, FloatingGenie } from './components/layout/Chrome.js';
+import { Footer, MobileNav } from './components/layout/Chrome.js';
 import { HomePage } from './components/discovery/HomePage.js';
 import { AdvancedFilters } from './components/discovery/Filters.js';
 import { RestaurantPage } from './components/restaurant/RestaurantPage.js';
@@ -60,7 +59,7 @@ function SignInGate() {
 
 function Shell() {
   const route = useRoute();
-  const { user, overlay, offline,cart,open } = useApp();
+  const { user, offline } = useApp();
   useEffect(() => {
     void loadImageMaps();
   }, []);
@@ -69,7 +68,7 @@ function Shell() {
     document.title = titles[route.name] ?? 'Twiggy';
   }, [route]);
   const needsUser = route.name !== 'home';
-  const genieOpen = overlay?.kind === 'genie' || route.name === 'genie';
+  const mobileNav = user && route.name !== 'genie';
   return (
     <main className="twiggy-app">
       <a className="skip-link" href="#main-content">
@@ -97,8 +96,7 @@ function Shell() {
         )}
       </div>
       {route.name !== 'genie' && <Footer />}
-      {!overlay && !!cart?.item_count && route.name==='home' && <button className="mobile-bag" onClick={()=>open({kind:'cart'})}>View bag · {cart.item_count} · {rupees(cart.total)}</button>}
-      {!genieOpen && !overlay && <FloatingGenie />}
+      {mobileNav && <MobileNav route={route.name} />}
       <Overlays />
       <ConfirmDialog />
       <Toasts />

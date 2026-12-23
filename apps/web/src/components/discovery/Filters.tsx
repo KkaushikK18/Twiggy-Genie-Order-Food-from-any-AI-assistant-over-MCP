@@ -112,7 +112,7 @@ export function FilterBar() {
       </div>
       {user && (
         <button className="diet-note" onClick={() => open({ kind: 'profile', section: 'preferences' })} title="Edit food preferences">
-          <span className="diet-lock">✓</span> Always applied: {saved.join(' · ')}
+          <span className="diet-lock">✓</span> Always applied: {saved.join(' · ')}{user?.profile.budget ? ' · ₹' + user.profile.budget + ' default' : ''}
         </button>
       )}
     </section>

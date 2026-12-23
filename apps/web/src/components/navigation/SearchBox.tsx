@@ -52,7 +52,7 @@ export function SearchBox() {
           .map((name) => ({ kind: 'cuisine' as const, name }))
       : [];
     if (!t || !user) {
-      setItems([...genie, ...cuisines]);
+      setItems(genie);
       setLoading(false);
       return;
     }
@@ -105,7 +105,7 @@ export function SearchBox() {
     const t = text.trim();
     if (!t) return;
     if (active >= 0 && items[active]) return choose(items[active]!);
-    if (looksConversational(t)) return choose({ kind: 'genie', text: t });
+    if (!user || looksConversational(t)) return choose({ kind: 'genie', text: t });
     setOpenList(false);
     setFilters((f) => ({ ...f, query: t }));
     navigate('/');
@@ -144,7 +144,7 @@ export function SearchBox() {
               setActive(-1);
             }
           }}
-          placeholder="Search dishes, restaurants or ask Genie..."
+          placeholder="Search dishes or restaurants"
           aria-label="Search food and restaurants"
           role="combobox"
           aria-expanded={show}

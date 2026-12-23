@@ -138,7 +138,7 @@ export function Header({ compact = false }: { compact?: boolean }) {
   const { user, cart, open, group } = useApp();
   const count = cart?.item_count ?? 0;
   return (
-    <header className={`topbar ${compact ? 'compact' : ''}`}>
+    <header className={`topbar ${user ? 'authenticated' : 'guest-header'} ${compact ? 'compact' : ''}`}>
       <div className="topbar-inner page-width">
         <a
           href="/"

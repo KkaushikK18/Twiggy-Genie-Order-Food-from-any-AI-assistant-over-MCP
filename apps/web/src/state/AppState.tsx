@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AddToCartInput, AddToCartOutput, CartView, DishSummary, Snapshot, Turn } from '@twiggy/contracts';
 import { api, ApiError, webHeaders } from '../services/api.js';
+import { MASCOT } from '../services/images.js';
 import { rupees } from '../services/format.js';
 import { invitation, type Group } from '../components/groups/invitation.js';
 
@@ -239,7 +240,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // Session restore
   useEffect(() => {
-    api<{ user: User }>('me')
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 90000);
+    api<{ user: User }>('me', { signal: controller.signal })
       .then((x) => setUser(x.user))
       .catch((e) => {
         if (!(e instanceof ApiError && e.status === 401)) {
@@ -248,7 +251,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }
         setUser(null);
         if (invitation) setOverlay({ kind: 'auth', mode: 'login' });
-      });
+      }).finally(() => window.clearTimeout(timeout));
+    return () => {
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
   }, []);
 
   // Live data while signed in: one EventSource, polling fallback.
@@ -707,10 +714,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       announce,
     ],
   );
-  if (restoreError)
+  if (restoreError || user === undefined)
     return (
-      <main className="page-width content" role="alert">
-        Unable to restore your session. <button onClick={() => location.reload()}>Try again</button>
+      <main className="boot-view" role={restoreError ? 'alert' : 'status'}>
+        <img src={MASCOT.medium} width={92} height={92} alt="" />
+        <h1>{restoreError ? 'We couldn’t reach your account' : 'Getting Twiggy ready…'}</h1>
+        {restoreError ? <button className="primary-button" onClick={() => location.reload()}>Try again</button>
+          : <><div className="boot-progress" /><p>The first visit can take a minute while the server wakes up.</p></>}
       </main>
     );
   return (
