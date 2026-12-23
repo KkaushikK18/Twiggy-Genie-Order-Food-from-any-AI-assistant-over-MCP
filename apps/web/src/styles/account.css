@@ -1,0 +1,308 @@
+.modal.auth-modal {
+  padding: 0;
+  width: min(510px, 100%);
+  max-height: calc(100dvh - 32px);
+  border-radius: 24px;
+  background: white;
+  overscroll-behavior: contain;
+  scroll-padding-block: 16px 94px;
+}
+.identity {
+  --pad: 28px;
+  padding: 0 var(--pad) 12px;
+  background: radial-gradient(ellipse 90% 126px at 0 0, #ece3ff, transparent), linear-gradient(#fff4f6, white 124px);
+}
+.identity-head {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 24px 24px 22px 0;
+}
+.identity-head img {
+  object-fit: contain;
+}
+.identity-head h2 {
+  font-size: clamp(21px, 4vw, 26px);
+  line-height: 1.2;
+  letter-spacing: -0.9px;
+  margin: 3px 0 0;
+  outline: none;
+}
+.setup-progress {
+  display: flex;
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+  margin: 0 0 21px;
+}
+.setup-progress li {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  font-weight: 650;
+  color: #706c75;
+  padding-top: 6px;
+  border-top: 4px solid #eceaf0;
+}
+.setup-progress .reached {
+  color: #6530bb;
+  border-color: #8254d8;
+}
+.setup-progress [aria-current] {
+  color: #bd123d;
+  border-color: var(--crimson);
+}
+.identity-fields {
+  display: grid;
+  gap: 17px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  color: #38333e;
+}
+.identity-fields label,
+.identity-fields legend {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.identity-fields label span,
+.identity-fields legend,
+.review-line button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.identity-fields small {
+  display: block;
+  color: #66616b;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.identity-fields fieldset {
+  display: grid;
+  gap: 9px;
+  padding: 0;
+  margin: 0;
+  border: none;
+  min-width: 0;
+}
+.identity-fields legend {
+  padding: 0;
+  margin-bottom: 9px;
+}
+.identity-fields input:not([type='radio'], [type='checkbox']),
+.identity-fields select {
+  background: white;
+  border: 1px solid #d9d5dc;
+  width: 100%;
+  min-width: 0;
+  border-radius: 12px;
+  height: 46px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 450;
+  color: var(--ink);
+}
+.identity-fields :is(select, input):focus {
+  outline: 2px solid var(--violet);
+  outline-offset: 2px;
+}
+.identity-fields input[aria-invalid='true']:not([type='radio']) {
+  border-color: #c11344;
+}
+.password-row {
+  position: relative;
+}
+.password-row input[name='password']:not([type='radio']) {
+  padding-right: 48px;
+}
+.password-row button,
+.identity-actions button[aria-label],
+.review-line button {
+  background: none;
+  border: none;
+  padding: 0 12px;
+  min-height: 46px;
+  color: #6231a9;
+  cursor: pointer;
+}
+.password-row button {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+}
+.diet-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.food-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.identity-fields :is(.diet-grid, .food-chips) :is(label, button) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  min-height: 40px;
+  padding: 6px 11px;
+  border: 1px solid #dedbe2;
+  background: white;
+  border-radius: 24px;
+}
+.identity-fields .diet-grid label {
+  border-radius: 12px;
+  min-height: 48px;
+  justify-content: flex-start;
+}
+.identity-fields :is(.diet-grid, .food-chips) :is(label:has(:checked), button[aria-pressed='true']) {
+  background: #f4efff;
+  border-color: #9863ea;
+  color: #5922af;
+}
+.identity-fields :is([type='radio'], [type='checkbox']) {
+  accent-color: #7032be;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  flex: none;
+}
+.review-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 14px;
+  overflow-wrap: anywhere;
+}
+.review-line small {
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+.review-line button {
+  flex: none;
+  white-space: nowrap;
+  font-weight: 650;
+  padding: 0 4px;
+}
+.identity-actions,
+.save-profile {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+}
+.identity-actions {
+  background: white;
+  padding: 16px 0 max(6px, env(safe-area-inset-bottom));
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+.identity-actions button[aria-label] {
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: #f4efff;
+}
+.identity-actions .checkout-button,
+.save-profile {
+  min-height: 48px;
+  font-size: 15px;
+  border-radius: 14px;
+  background: #ce1744;
+  cursor: pointer;
+}
+.auth-modal .switch-mode {
+  display: block;
+  font-size: 14px;
+  min-height: 44px;
+  margin: auto;
+  color: #6431b6;
+  font-weight: 650;
+}
+.profile-panel {
+  overflow-wrap: anywhere;
+  scroll-padding-bottom: 76px;
+  background: linear-gradient(#f4ecff, white 170px);
+}
+.profile-panel .profile-section {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.profile-panel .save-profile {
+  box-shadow:
+    0 12px 0 white,
+    0 -8px 12px white;
+}
+.profile-panel label.check {
+  font-size: 14px;
+  min-height: 42px;
+}
+.identity-fields .note.blocked {
+  color: #a21438;
+  margin: 0;
+}
+@media (max-width: 540px) {
+  .modal-backdrop.centered:has(.auth-modal) {
+    padding: 0;
+    align-items: flex-end;
+    height: var(--account-height, 100dvh);
+    top: var(--account-top, 0px);
+  }
+  .modal.auth-modal {
+    border-radius: 22px 22px 0 0;
+    max-height: 96%;
+  }
+  .identity {
+    --pad: 18px;
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+  .identity-head img {
+    width: 46px;
+    height: 46px;
+  }
+  .identity-head {
+    gap: 10px;
+  }
+  .identity-fields .diet-grid label {
+    padding: 6px;
+    gap: 4px;
+    font-size: 12px;
+  }
+  .identity-fields .food-chips label {
+    padding: 6px 9px;
+  }
+  .profile-panel.sheet {
+    padding-inline: 18px;
+  }
+}
+@media (max-width: 365px) {
+  .diet-grid svg {
+    display: none;
+  }
+  .setup-progress li {
+    font-size: 11px;
+  }
+}
+
+.profile-panel .identity-fields:disabled {
+  opacity: 0.7;
+}
+fieldset.identity-fields {
+  min-inline-size: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}

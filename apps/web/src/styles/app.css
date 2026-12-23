@@ -394,11 +394,6 @@ code { font-size: 11px; background: var(--stone); padding: 1px 5px; border-radiu
 .order-items { display: grid; gap: 6px; max-width: 520px; margin-top: 22px; padding: 16px; border: 1px solid var(--border); border-radius: 14px; background: #fff; font-size: 13px; }
 
 /* account */
-.auth-modal { width: min(520px, 100%); }
-.auth-head { display: flex; gap: 14px; align-items: center; margin-bottom: 14px; }
-.auth-head img { width: 64px; height: 64px; object-fit: contain; }
-.auth-head h2 { margin: 2px 0; }
-.auth-head p { margin: 0; color: var(--muted); font-size: 12px; }
 .wordmark.small { font-size: 18px; }
 .form-grid { display: grid; gap: 12px; }
 .form-grid label { display: grid; gap: 5px; font-size: 12px; font-weight: 650; color: #46453f; }
@@ -410,7 +405,6 @@ code { font-size: 11px; background: var(--stone); padding: 1px 5px; border-radiu
 .check-grid .wide { grid-column: 1 / -1; }
 label.check { display: flex !important; align-items: center; gap: 7px; font-weight: 550 !important; font-size: 12px; cursor: pointer; }
 label.check input { width: 15px; height: 15px; accent-color: var(--crimson); }
-.auth-modal .text-link { margin-top: 14px; color: var(--violet-ink); font-weight: 650; font-size: 12px; }
 .profile-section { display: grid; gap: 10px; margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--border); }
 .profile-section h3 { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 16px; }
 .token-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; }

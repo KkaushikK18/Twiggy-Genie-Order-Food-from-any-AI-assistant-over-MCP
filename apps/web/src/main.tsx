@@ -4,6 +4,7 @@ import '@fontsource-variable/plus-jakarta-sans';
 import './styles/base.css';
 import './styles/app.css';
 import './styles/home.css';
+import './styles/account.css';
 import { App } from './App.js';
 
 createRoot(document.getElementById('root')!).render(<App />);

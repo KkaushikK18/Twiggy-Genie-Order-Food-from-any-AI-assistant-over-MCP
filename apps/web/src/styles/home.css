@@ -7,7 +7,6 @@
   --nav-height: calc(68px + env(safe-area-inset-bottom));
 }
 .modal-backdrop { backdrop-filter: none; background: rgb(25 14 37 / 43%); }
-.auth-modal .checkout-button { position: sticky; bottom: 0; box-shadow: 0 8px 0 white; }
 .topbar .nav-actions > button { min-height: 42px; font-size: 13px; }
 .search-box input::placeholder, .hero-prompt input::placeholder { color: #70697b; }
 #home { padding-top: 24px; }

@@ -55,9 +55,12 @@ try {
     await dialog.locator('[name=name]').fill('Ravi');
     await dialog.locator('[name=email]').fill(crypto.randomUUID() + '@example.com');
     await dialog.locator('[name=password]').fill('correct horse battery');
+    await dialog.getByRole('button', { name: 'Continue' }).click();
     await dialog.locator('[name=city]').selectOption('Mumbai');
-    await dialog.locator('[name=diet]').selectOption('jain');
+    await dialog.getByRole('button', { name: 'Continue' }).click();
+    await dialog.getByLabel('Jain').check();
     await dialog.getByLabel('Dairy').check();
+    await dialog.getByRole('button', { name: 'Continue' }).click();
     await dialog.getByRole('button', { name: 'Create account' }).click();
     await page.getByText('What are we craving, Ravi?').waitFor();
     await page.reload();

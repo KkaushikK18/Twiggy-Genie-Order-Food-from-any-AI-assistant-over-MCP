@@ -72,6 +72,10 @@ try {
   await dialog.locator('[name=name]').fill('Asha');
   await dialog.locator('[name=email]').fill(crypto.randomUUID() + '@example.com');
   await dialog.locator('[name=password]').fill(crypto.randomUUID());
+  await dialog.getByRole('button', { name: 'Continue' }).click();
+  await dialog.getByRole('button', { name: 'Continue' }).click();
+  await dialog.getByLabel('No known allergies').check();
+  await dialog.getByRole('button', { name: 'Continue' }).click();
   await dialog.getByRole('button', { name: 'Create account' }).click();
   const composer = page.getByLabel('Message Genie', { exact: true });
   await composer.waitFor();
