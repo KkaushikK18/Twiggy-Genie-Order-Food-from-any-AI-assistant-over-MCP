@@ -70,14 +70,14 @@ describe('allergen policy', () => {
     const kiwi = buildPolicy('nonveg', ['kiwi']);
     expect(checkDishSafety(dish({ name: 'Kiwi Smoothie' }), kiwi).ok).toBe(false);
     const idli = checkDishSafety(dish({ name: 'Idli' }), kiwi);
-    expect(idli.ok).toBe(true);
-    expect(idli.warnings.join(' ')).toMatch(/"kiwi" is not a tracked allergen; this dish was checked by its name only/);
+    expect(idli.ok).toBe(false);
+    expect(idli.blocks[0].code).toBe('SAFETY_UNKNOWN');
   });
-  it('keeps dishes without a name match orderable for untracked allergies, with a warning', () => {
+  it('blocks dishes without a name match when an allergy cannot be verified', () => {
     const fish = buildPolicy('nonveg', ['fish']);
     const chicken = checkDishSafety(dish({ name: 'Butter Chicken', vegType: 'nonveg' }), fish);
-    expect(chicken.ok).toBe(true);
-    expect(chicken.warnings).toContain('fish is not listed per dish in the menu data; this dish was checked by its name only');
+    expect(chicken.ok).toBe(false);
+    expect(chicken.blocks[0].code).toBe('SAFETY_UNKNOWN');
     expect(checkDishSafety(dish({ name: 'Veg Thali (Coastal) (Large)' }), fish).blocks[0].code).toBe('ALLERGEN_CONFLICT');
     // Tracked allergens still use the listed data even when an untracked one is present.
     const both = buildPolicy('nonveg', ['fish', 'peanut']);
@@ -86,9 +86,9 @@ describe('allergen policy', () => {
   it('matches untracked keywords as whole words only', () => {
     const sesame = buildPolicy('veg', ['sesame']);
     expect(checkDishSafety(dish({ name: 'Til Ladoo' }), sesame).ok).toBe(false);
-    expect(checkDishSafety(dish({ name: 'Lentil Soup' }), sesame).ok).toBe(true);
+    expect(checkDishSafety(dish({ name: 'Lentil Soup' }), sesame).blocks[0].code).toBe('SAFETY_UNKNOWN');
     const mustard = buildPolicy('veg', ['mustard']);
-    expect(checkDishSafety(dish({ name: 'Boondi Raita' }), mustard).ok).toBe(true);
+    expect(checkDishSafety(dish({ name: 'Boondi Raita' }), mustard).blocks[0].code).toBe('SAFETY_UNKNOWN');
     expect(nameMentions('Fish Fry (Large)', ['fish'])).toBe(true);
     expect(nameMentions('Shellfish Platter', ['fish'])).toBe(false);
     expect(nameMentions('Masala Dosas', ['dosa'])).toBe(true);

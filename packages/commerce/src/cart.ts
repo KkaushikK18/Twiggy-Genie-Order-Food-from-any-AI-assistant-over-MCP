@@ -267,6 +267,13 @@ function firstBlock(blocks: Block[], dish: DishRow): never {
  */
 export async function mutateCart(ctx: CommerceContext, principal: Principal, input: AddToCartInput, sharedId?: string): Promise<AddToCartOutput> {
   const op: CartOperation = input.operation ?? 'add';
+  if (input.items && (op !== 'add' || input.dish_id !== undefined || input.quantity !== undefined || input.line_id !== undefined)) {
+    throw new CommerceError('VALIDATION_ERROR', 'Use items on its own with the add operation.');
+  }
+  if (op === 'set_constraints' && (!input.constraints || input.items || input.dish_id || input.line_id ||
+      input.quantity !== undefined || input.replace_cart || input.allow_over_budget)) {
+    throw new CommerceError('VALIDATION_ERROR', 'Use set_constraints with cart limits only.');
+  }
   const result = await ctx.db.transaction(async (tx) => {
     const actor = principal.userId;
     const member = sharedId ? await membership(tx, actor) : undefined;
@@ -330,31 +337,40 @@ export async function mutateCart(ctx: CommerceContext, principal: Principal, inp
     let summary = '';
     switch (op) {
       case 'add': {
-        if (!input.dish_id) throw new CommerceError('VALIDATION_ERROR', 'dish_id is required to add an item');
-        const dish = await loadDish(tx, input.dish_id);
-        await validateDish(dish);
-        const qty = input.quantity ?? 1;
-        const otherRestaurant = lines.length > 0 && lines[0].dish.restaurantId !== dish.restaurantId;
-        if (otherRestaurant) {
+        const additions = input.items ?? (input.dish_id ? [{ dish_id: input.dish_id, quantity: input.quantity ?? 1 }] : []);
+        if (!additions.length) throw new CommerceError('VALIDATION_ERROR', 'dish_id or items is required for add');
+        const requested = await Promise.all(additions.map(async ({ dish_id, quantity }) => ({
+          dish: await loadDish(tx, dish_id), quantity,
+        })));
+        const restaurantId = requested[0].dish.restaurantId;
+        if (requested.some(({ dish }) => dish.restaurantId !== restaurantId)) {
+          throw new CommerceError('CART_RESTAURANT_CONFLICT', 'All items in one add must come from the same restaurant.');
+        }
+        for (const { dish } of requested) await validateDish(dish);
+        if (lines.length && lines[0].dish.restaurantId !== restaurantId) {
           if (!input.replace_cart)
             throw new CommerceError(
               'CART_RESTAURANT_CONFLICT',
               `Your cart has items from ${before.restaurant?.name ?? 'another restaurant'}. A cart holds one restaurant. Ask the user before replacing it (replace_cart: true).`,
-              { current_restaurant_id: lines[0].dish.restaurantId, requested_restaurant_id: dish.restaurantId },
+              { current_restaurant_id: lines[0].dish.restaurantId, requested_restaurant_id: restaurantId },
             );
           lines = [];
         }
-        const existing = lines.find((l) => l.dish.id === dish.id && l.actor === actor);
-        if (existing) {
-          existing.quantity += qty;
-          changedLineId = existing.id;
-          summary = `Added ${qty} more ${dish.name} (now ${existing.quantity})`;
-        } else {
-          const id = shortId('ln', 10);
-          lines.push({ actor, id, dish, quantity: qty, position: nextPos() });
-          changedLineId = id;
-          summary = `Added ${qty} x ${dish.name}`;
+        const descriptions: string[] = [];
+        for (const { dish, quantity } of requested) {
+          const existing = lines.find((l) => l.dish.id === dish.id && l.actor === actor);
+          if (existing) {
+            existing.quantity += quantity;
+            changedLineId = existing.id;
+          } else {
+            const id = shortId('ln', 10);
+            lines.push({ actor, id, dish, quantity, position: nextPos() });
+            changedLineId = id;
+          }
+          descriptions.push(`${quantity} × ${dish.name}`);
         }
+        if (requested.length > 1) changedLineId = null;
+        summary = 'Added ' + descriptions.join(', ');
         break;
       }
       case 'set_quantity': {
@@ -395,6 +411,10 @@ export async function mutateCart(ctx: CommerceContext, principal: Principal, inp
           changedLineId = l.id;
         }
         summary = `Replaced ${before.lines.find((x) => x.id === l.id)!.dish.name} with ${qty} x ${dish.name}`;
+        break;
+      }
+      case 'set_constraints': {
+        summary = 'Updated the cart limits';
         break;
       }
       case 'clear': {

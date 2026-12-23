@@ -108,8 +108,9 @@ export function buildMcpServer(ctx: CommerceContext, principal: Principal, log: 
       title: 'Add or change cart items',
       description:
         'Changes your cart. Default operation "add" adds dish_id (quantity default 1, incrementing an existing line). ' +
+        'Alternatively, items adds two or three dishes from one restaurant in one atomic change. Omit dish_id and quantity for this form. ' +
         'Other operations: set_quantity (line_id + absolute quantity, e.g. "make it two" -> 2), remove (line_id), ' +
-        'replace (line_id + new dish_id, keeps quantity), clear. One restaurant per cart. ' +
+        'replace (line_id + new dish_id, keeps quantity), clear, set_constraints (limits only). One restaurant per cart. ' +
         'Rejected without any change if the dish breaks the diet or allergen profile, the restaurant is closed, or the total would exceed limits. ' +
         'Pass constraints the user stated (max_total, exclude_allergens, max_eta_minutes).',
       inputSchema: AddToCartInput,

@@ -117,7 +117,8 @@ Haversine distance between restaurant and the user's default address, travel = c
 
 - The HTTP server defaults to the dataset flag. Optional `OPEN_HOURS_POLICY=enforce` also checks IST hours.
 - Search and delivery use the address city. Other menus are visible with every dish marked ineligible.
-- Untracked allergies (no per-dish data) are screened by dish name only. Matching dishes are blocked; others are offered with an explicit "checked by its name only" warning, which Genie repeats in its reply. This cannot prove absence.
+- Genie resolves compound requests using bounded MCP searches for each dish, then submits one atomic add for the complete combination. The cart transaction checks all lines, whole-cart limits, version, and eligibility before committing. Approval still uses a separate preview and confirmation.
+- When the catalogue lacks per-dish data for a requested allergen, the shared commerce policy blocks ordering. Likely name matches return `ALLERGEN_CONFLICT` and uncertainty returns `SAFETY_UNKNOWN`. The search and menu responses identify the unverifiable allergens.
 - [Genie](docs/day2.md) uses one active thread per user. The confirmation secrets and push notifications live in one server process. Restarting safely requires a new preview.
 - [Day 3](docs/day3.md) uses the host’s active cart and per-user attributed lines. Group writes and checkout serialize on the cart row. Current participant profiles constrain search, menu, edits and checkout. A host lock is required for preview and placement. Guest personal carts remain independent.
 - Group invitations use a single expiring digest per cart. Cookie-authenticated requests exchange the fragment token for membership. Account-scoped events signal clients to refetch a membership-checked snapshot. Guests receive order status without the host’s address or checkout credentials.

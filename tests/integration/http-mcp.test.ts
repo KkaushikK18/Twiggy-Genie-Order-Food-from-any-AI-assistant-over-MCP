@@ -100,6 +100,22 @@ describe('POST /api/eval/token contract', () => {
 });
 
 describe('MCP over Streamable HTTP', () => {
+  it('rejects an evaluator bearer at its exact expiration', async () => {
+    const { token } = await (await evalToken({ diet: 'veg', city: 'Bengaluru' })).json();
+    const client = await connect(token);
+    const previous = env.clock.now;
+    try {
+      expect((await call(client, 'view_cart')).isError).toBeFalsy();
+      env.advance(config.evalTokenTtlMs);
+      const response = await fetch(base + '/api/me', { headers: { Authorization: 'Bearer ' + token } });
+      expect(response.status).toBe(401);
+      await expect(client.listTools()).rejects.toThrow();
+    } finally {
+      env.setTime(previous);
+      await client.close();
+    }
+  });
+
   it('requires a valid bearer token on every request', async () => {
     const init = {
       jsonrpc: '2.0',
@@ -390,6 +406,59 @@ describe('Genie over session → HTTP MCP', () => {
     };
     return { get, send, headers };
   }
+  it('adds a compound request through one MCP write and resolves a quantity clarification by name', async () => {
+    const { get, send } = await account();
+    const reply = await send('Get two masala dosas and one idli under ₹1000, no peanuts', 0);
+    expect(reply.status).toBe(200);
+    expect((reply.raw.match(/"type":"tool.started"[^\n]+"name":"add_to_cart"/g) ?? []).length).toBe(1);
+    const started = await get();
+    expect(started.review.items).toHaveLength(2);
+    expect(started.review.total).toBeLessThan(1000);
+    expect(started.review.items.find((item: {name:string}) => /dosa/i.test(item.name)).quantity).toBe(2);
+    expect(started.cart.constraints.exclude_allergens).toContain('peanut');
+    expect((await get('/api/orders')).orders).toHaveLength(0);
+
+    await send('make it one', 1);
+    const clarification = await get();
+    expect(clarification.history.at(-1).answer).toMatch(/^Which item/);
+    expect(clarification.history.at(-1).answer.match(/\?/g)).toHaveLength(1);
+    expect(clarification.cart.version).toBe(started.cart.version);
+    await send('dosa', 2);
+    const edited = await get();
+    expect(edited.review.items.find((item: {name:string}) => /dosa/i.test(item.name)).quantity).toBe(1);
+    expect(edited.cart.constraints).toMatchObject({ max_total: 1000, max_total_exclusive: true, exclude_allergens: ['peanut'] });
+
+    await send('Keep the total below ₹900', 3);
+    expect((await get()).cart.constraints.max_total).toBe(900);
+    await send('Confirm the price, not the order', 4);
+    await send('haan lekin abhi order mat karna', 5);
+    await send('yes', 6);
+    expect((await get('/api/orders')).orders).toHaveLength(0);
+    await send('preview', 7);
+    await send('haan, confirm kar do', 8);
+    expect((await get('/api/orders')).orders).toHaveLength(1);
+  });
+
+  it('keeps a compound order all-or-nothing when items are unavailable or exceed the combined budget', async () => {
+    const { get, send } = await account();
+    await send('Get two masala dosas and one lassi under ₹600', 0);
+    let after = await get();
+    expect(after.cart.items).toHaveLength(0);
+    expect(after.review).toBeUndefined();
+    expect(after.history.at(-1).answer).toMatch(/cart is unchanged/);
+    await send('Do masala dosa aur ek idli 300 ke andar mangwa do', 1);
+    after = await get();
+    expect(after.cart.items).toHaveLength(0);
+    expect(after.review).toBeUndefined();
+    expect(after.history.at(-1).answer).toMatch(/within your budget/);
+    await send('yes', 2);
+    expect((await get()).cart.items).toHaveLength(0);
+    expect((await get('/api/orders')).orders).toHaveLength(0);
+    await send('Add a dosa and a dish', 3);
+    expect((await get()).cart.items).toHaveLength(0);
+    expect((await get('/api/orders')).orders).toHaveLength(0);
+  });
+
   it('browses, resolves second, changes quantity, declines mixed assent, orders once and blocks stale retries', async () => {
     const { get, send } = await account();
     expect((await send('show me spicy vegetarian options under 900', 0)).raw).toContain('tool.completed');
@@ -422,17 +491,14 @@ describe('Genie over session → HTTP MCP', () => {
     await send('yes', 3);
     expect((await get('/api/orders')).orders).toHaveLength(1);
   }, 20000);
-  it('offers name-screened dishes for an untracked allergy and says so', async () => {
+  it('does not offer dishes when the catalogue cannot verify an allergy', async () => {
     const { get, send } = await account(5000, 'Bengaluru', 'nonveg', ['fish']);
     await send('show me spicy options under 900', 0);
-    const turn = (await get()).history[0];
-    expect(turn.options.length).toBeGreaterThan(0);
-    for (const o of turn.options) expect(o.name).not.toMatch(/fish|coastal/i);
-    expect(turn.answer).toMatch(/^Note: fish is not listed per dish in the menu data, so I checked dish names only\./);
-    await send('the first one', 1);
     const after = await get();
-    expect(after.review.items[0].dish_id).toBe(turn.options[0].dish_id);
-    expect(after.review.warnings.join(' ')).toMatch(/fish is not listed per dish/);
+    expect(after.history[0].answer).toMatch(/cannot verify these allergens: fish/);
+    expect(after.history[0].options ?? []).toHaveLength(0);
+    expect(after.cart.items).toHaveLength(0);
+    expect(after.review).toBeUndefined();
     expect((await get('/api/orders')).orders).toHaveLength(0);
   }, 20000);
   it('keeps chat transcripts and model calls inaccessible to MCP bearer tokens', async () => {

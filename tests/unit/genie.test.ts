@@ -1,8 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
+import { parseBundle } from '../../apps/server/src/genie/bundle.js';
 import { interpret, normalized, positive } from '../../apps/server/src/genie/language.js';
 
 describe('Genie language boundaries', () => {
   const parse = (s: string) => interpret(s, {}, () => {});
+  it('distinguishes a leading Hinglish budget from dish quantities', () => {
+    expect(parseBundle('Bhai 900 ke andar kuch teekha veg dikhao, moongfali bilkul nahi')).toBeUndefined();
+    expect(parseBundle('Do masala dosa aur ek idli 900 ke andar mangwa do')).toMatchObject({
+      lines: [{query: 'masala dosa', quantity: 2}, {query: 'idli', quantity: 1}],
+      intent: {budget: 900, exclusive: false},
+    });
+  });
   it('bounds the model retry and retains the budget on timeout', async () => {
     const timeout = vi.spyOn(AbortSignal, 'timeout');
     try {

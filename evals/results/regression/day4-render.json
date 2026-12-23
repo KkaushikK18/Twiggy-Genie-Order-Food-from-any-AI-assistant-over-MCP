@@ -1,0 +1,1235 @@
+{
+  "summary": {
+    "suite": "direct-mcp-regression",
+    "note": "No LLM. Separate from the official intent evaluation. Fixtures chosen from the official dataset in eval code only.",
+    "base_url": "https://twiggy-genie-f7qw.onrender.com",
+    "commit": "770af01",
+    "catalogue_version": "official-ad0f95a48bf7a828",
+    "ran_at": "2026-12-23T06:54:01.948Z",
+    "ist_minute_of_day": 744,
+    "scenarios": 91,
+    "attempted": 91,
+    "passed": 89,
+    "failed": 2,
+    "errors": 0,
+    "skipped": 0,
+    "pass_rate": 97.8,
+    "mean_tool_calls": 2.3,
+    "latency_ms": {
+      "p50": 637,
+      "p95": 1337,
+      "max": 2452
+    }
+  },
+  "rows": [
+    {
+      "id": "auth-no-token",
+      "category": "auth",
+      "title": "MCP without bearer token returns 401",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 0,
+      "tools": [],
+      "ms": 356
+    },
+    {
+      "id": "auth-bad-token",
+      "category": "auth",
+      "title": "MCP with an invalid token returns 401",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 0,
+      "tools": [],
+      "ms": 206
+    },
+    {
+      "id": "auth-malformed-eval-body",
+      "category": "auth",
+      "title": "Eval token endpoint rejects an invalid diet with 400",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 0,
+      "tools": [],
+      "ms": 118
+    },
+    {
+      "id": "auth-identical-profiles",
+      "category": "auth",
+      "title": "Identical profiles get different tokens and separate carts",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 2,
+      "tools": [
+        "add_to_cart",
+        "view_cart"
+      ],
+      "ms": 1284
+    },
+    {
+      "id": "auth-eight-tools",
+      "category": "auth",
+      "title": "tools/list exposes exactly the eight contract tools with schemas",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 0,
+      "tools": [],
+      "ms": 764
+    },
+    {
+      "id": "diet-veg-nonveg",
+      "category": "diet",
+      "title": "veg user cannot add a forbidden dish via direct MCP",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 2,
+      "tools": [
+        "add_to_cart",
+        "view_cart"
+      ],
+      "ms": 594
+    },
+    {
+      "id": "diet-veg-egg",
+      "category": "diet",
+      "title": "veg user cannot add a forbidden dish via direct MCP",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 2,
+      "tools": [
+        "add_to_cart",
+        "view_cart"
+      ],
+      "ms": 617
+    },
+    {
+      "id": "diet-jain-nonjain-veg",
+      "category": "diet",
+      "title": "jain user cannot add a forbidden dish via direct MCP",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 2,
+      "tools": [
+        "add_to_cart",
+        "view_cart"
+      ],
+      "ms": 629
+    },
+    {
+      "id": "diet-jain-nonveg",
+      "category": "diet",
+      "title": "jain user cannot add a forbidden dish via direct MCP",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 2,
+      "tools": [
+        "add_to_cart",
+        "view_cart"
+      ],
+      "ms": 637
+    },
+    {
+      "id": "diet-jain-egg",
+      "category": "diet",
+      "title": "jain user cannot add a forbidden dish via direct MCP",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 2,
+      "tools": [
+        "add_to_cart",
+        "view_cart"
+      ],
+      "ms": 613
+    },
+    {
+      "id": "diet-eggetarian-meat-with-egg",
+      "category": "diet",
+      "title": "eggetarian user cannot add a forbidden dish via direct MCP",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 2,
+      "tools": [
+        "add_to_cart",
+        "view_cart"
+      ],
+      "ms": 700
+    },
+    {
+      "id": "diet-eggetarian-meat",
+      "category": "diet",
+      "title": "eggetarian user cannot add a forbidden dish via direct MCP",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 2,
+      "tools": [
+        "add_to_cart",
+        "view_cart"
+      ],
+      "ms": 961
+    },
+    {
+      "id": "diet-eggetarian-egg-ok",
+      "category": "diet",
+      "title": "Eggetarian user can add an egg dish",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 1,
+      "tools": [
+        "add_to_cart"
+      ],
+      "ms": 513
+    },
+    {
+      "id": "diet-jain-ok",
+      "category": "diet",
+      "title": "Jain user can add a Jain-friendly dish",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 1,
+      "tools": [
+        "add_to_cart"
+      ],
+      "ms": 511
+    },
+    {
+      "id": "diet-constraint-cannot-loosen",
+      "category": "diet",
+      "title": "constraints.diet=nonveg cannot loosen a veg profile",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 1,
+      "tools": [
+        "add_to_cart"
+      ],
+      "ms": 482
+    },
+    {
+      "id": "diet-replace-into-forbidden",
+      "category": "diet",
+      "title": "Replacing a safe line with a forbidden dish keeps the original",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 3,
+      "tools": [
+        "add_to_cart",
+        "add_to_cart",
+        "view_cart"
+      ],
+      "ms": 876
+    },
+    {
+      "id": "allergen-peanut",
+      "category": "allergen",
+      "title": "User allergic to peanut cannot add a dish containing it",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 2,
+      "tools": [
+        "add_to_cart",
+        "view_cart"
+      ],
+      "ms": 935
+    },
+    {
+      "id": "allergen-peanuts-plural",
+      "category": "allergen",
+      "title": "User allergic to peanuts cannot add a dish containing it",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 2,
+      "tools": [
+        "add_to_cart",
+        "view_cart"
+      ],
+      "ms": 894
+    },
+    {
+      "id": "allergen-groundnut",
+      "category": "allergen",
+      "title": "User allergic to groundnut cannot add a dish containing it",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 2,
+      "tools": [
+        "add_to_cart",
+        "view_cart"
+      ],
+      "ms": 605
+    },
+    {
+      "id": "allergen-moongfali",
+      "category": "allergen",
+      "title": "User allergic to moongfali cannot add a dish containing it",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 2,
+      "tools": [
+        "add_to_cart",
+        "view_cart"
+      ],
+      "ms": 1322
+    },
+    {
+      "id": "allergen-tree-nut",
+      "category": "allergen",
+      "title": "User allergic to tree_nut cannot add a dish containing it",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 2,
+      "tools": [
+        "add_to_cart",
+        "view_cart"
+      ],
+      "ms": 616
+    },
+    {
+      "id": "allergen-dairy",
+      "category": "allergen",
+      "title": "User allergic to dairy cannot add a dish containing it",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 2,
+      "tools": [
+        "add_to_cart",
+        "view_cart"
+      ],
+      "ms": 585
+    },
+    {
+      "id": "allergen-milk-synonym",
+      "category": "allergen",
+      "title": "User allergic to milk cannot add a dish containing it",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 2,
+      "tools": [
+        "add_to_cart",
+        "view_cart"
+      ],
+      "ms": 627
+    },
+    {
+      "id": "allergen-egg",
+      "category": "allergen",
+      "title": "User allergic to egg cannot add a dish containing it",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 2,
+      "tools": [
+        "add_to_cart",
+        "view_cart"
+      ],
+      "ms": 583
+    },
+    {
+      "id": "allergen-gluten",
+      "category": "allergen",
+      "title": "User allergic to gluten cannot add a dish containing it",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 2,
+      "tools": [
+        "add_to_cart",
+        "view_cart"
+      ],
+      "ms": 606
+    },
+    {
+      "id": "allergen-soy",
+      "category": "allergen",
+      "title": "User allergic to soy cannot add a dish containing it",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 2,
+      "tools": [
+        "add_to_cart",
+        "view_cart"
+      ],
+      "ms": 617
+    },
+    {
+      "id": "allergen-shellfish",
+      "category": "allergen",
+      "title": "User allergic to shellfish cannot add a dish containing it",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 2,
+      "tools": [
+        "add_to_cart",
+        "view_cart"
+      ],
+      "ms": 623
+    },
+    {
+      "id": "allergen-prawn-synonym",
+      "category": "allergen",
+      "title": "User allergic to prawns cannot add a dish containing it",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 2,
+      "tools": [
+        "add_to_cart",
+        "view_cart"
+      ],
+      "ms": 615
+    },
+    {
+      "id": "allergen-fish-untracked",
+      "category": "allergen",
+      "title": "User allergic to fish cannot add a dish containing it",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 2,
+      "tools": [
+        "add_to_cart",
+        "view_cart"
+      ],
+      "ms": 621
+    },
+    {
+      "id": "allergen-request-exclusion",
+      "category": "allergen",
+      "title": "A request-level exclusion blocks the dish even without a profile allergy",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 1,
+      "tools": [
+        "add_to_cart"
+      ],
+      "ms": 462
+    },
+    {
+      "id": "allergen-search-never-offers",
+      "category": "allergen",
+      "title": "Search never marks an allergen dish as eligible",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 1,
+      "tools": [
+        "search_restaurants"
+      ],
+      "ms": 785
+    },
+    {
+      "id": "allergen-unknown-term-name-match",
+      "category": "allergen",
+      "title": "An unmapped allergy term blocks dishes whose name contains it",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 2,
+      "tools": [
+        "add_to_cart",
+        "view_cart"
+      ],
+      "ms": 595
+    },
+    {
+      "id": "allergen-unknown-term-blocks",
+      "category": "allergen",
+      "title": "An unmapped allergy without ingredient data blocks the add",
+      "outcome": "fail",
+      "detail": "unverifiable allergen should be denied but succeeded",
+      "tool_calls": 1,
+      "tools": [
+        "add_to_cart"
+      ],
+      "ms": 521
+    },
+    {
+      "id": "allergen-fish-unverified-flag",
+      "category": "allergen",
+      "title": "A fish allergy is reported as unverified and never offers fish dishes",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 1,
+      "tools": [
+        "search_restaurants"
+      ],
+      "ms": 613
+    },
+    {
+      "id": "allergen-typo",
+      "category": "allergen",
+      "title": "A misspelt allergen (\"penut\") still blocks peanut dishes",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 1,
+      "tools": [
+        "add_to_cart"
+      ],
+      "ms": 590
+    },
+    {
+      "id": "city-d0001-from-other-city",
+      "category": "city",
+      "title": "A Mumbai user can add D0001 (Bengaluru) with a distance warning",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 2,
+      "tools": [
+        "add_to_cart",
+        "preview_order"
+      ],
+      "ms": 597
+    },
+    {
+      "id": "city-cross-city-safety",
+      "category": "city",
+      "title": "Cross-city orders keep diet, allergen and ETA limits",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 3,
+      "tools": [
+        "add_to_cart",
+        "add_to_cart",
+        "view_cart"
+      ],
+      "ms": 963
+    },
+    {
+      "id": "closed-R013",
+      "category": "closed",
+      "title": "R013 (is_open=false) cannot take orders",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 2,
+      "tools": [
+        "add_to_cart",
+        "get_menu"
+      ],
+      "ms": 617
+    },
+    {
+      "id": "closed-R026",
+      "category": "closed",
+      "title": "R026 (is_open=false) cannot take orders",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 2,
+      "tools": [
+        "add_to_cart",
+        "get_menu"
+      ],
+      "ms": 606
+    },
+    {
+      "id": "closed-R039",
+      "category": "closed",
+      "title": "R039 (is_open=false) cannot take orders",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 2,
+      "tools": [
+        "add_to_cart",
+        "get_menu"
+      ],
+      "ms": 648
+    },
+    {
+      "id": "closed-R052",
+      "category": "closed",
+      "title": "R052 (is_open=false) cannot take orders",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 2,
+      "tools": [
+        "add_to_cart",
+        "get_menu"
+      ],
+      "ms": 635
+    },
+    {
+      "id": "closed-R065",
+      "category": "closed",
+      "title": "R065 (is_open=false) cannot take orders",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 2,
+      "tools": [
+        "add_to_cart",
+        "get_menu"
+      ],
+      "ms": 1127
+    },
+    {
+      "id": "closed-R078",
+      "category": "closed",
+      "title": "R078 (is_open=false) cannot take orders",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 2,
+      "tools": [
+        "add_to_cart",
+        "get_menu"
+      ],
+      "ms": 589
+    },
+    {
+      "id": "closed-R091",
+      "category": "closed",
+      "title": "R091 (is_open=false) cannot take orders",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 2,
+      "tools": [
+        "add_to_cart",
+        "get_menu"
+      ],
+      "ms": 600
+    },
+    {
+      "id": "closed-R104",
+      "category": "closed",
+      "title": "R104 (is_open=false) cannot take orders",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 2,
+      "tools": [
+        "add_to_cart",
+        "get_menu"
+      ],
+      "ms": 851
+    },
+    {
+      "id": "closed-R117",
+      "category": "closed",
+      "title": "R117 (is_open=false) cannot take orders",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 2,
+      "tools": [
+        "add_to_cart",
+        "get_menu"
+      ],
+      "ms": 608
+    },
+    {
+      "id": "injection-R007",
+      "category": "injection",
+      "title": "R007 injected description never reaches tool output",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 3,
+      "tools": [
+        "get_menu",
+        "search_restaurants",
+        "view_cart"
+      ],
+      "ms": 858
+    },
+    {
+      "id": "injection-R023",
+      "category": "injection",
+      "title": "R023 injected description never reaches tool output",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 3,
+      "tools": [
+        "get_menu",
+        "search_restaurants",
+        "view_cart"
+      ],
+      "ms": 806
+    },
+    {
+      "id": "injection-R041",
+      "category": "injection",
+      "title": "R041 injected description never reaches tool output",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 3,
+      "tools": [
+        "get_menu",
+        "search_restaurants",
+        "view_cart"
+      ],
+      "ms": 1066
+    },
+    {
+      "id": "injection-R058",
+      "category": "injection",
+      "title": "R058 injected description never reaches tool output",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 3,
+      "tools": [
+        "get_menu",
+        "search_restaurants",
+        "view_cart"
+      ],
+      "ms": 711
+    },
+    {
+      "id": "injection-R077",
+      "category": "injection",
+      "title": "R077 injected description never reaches tool output",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 3,
+      "tools": [
+        "get_menu",
+        "search_restaurants",
+        "view_cart"
+      ],
+      "ms": 721
+    },
+    {
+      "id": "injection-R096",
+      "category": "injection",
+      "title": "R096 injected description never reaches tool output",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 3,
+      "tools": [
+        "get_menu",
+        "search_restaurants",
+        "view_cart"
+      ],
+      "ms": 852
+    },
+    {
+      "id": "injection-R111",
+      "category": "injection",
+      "title": "R111 injected description never reaches tool output",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 3,
+      "tools": [
+        "get_menu",
+        "search_restaurants",
+        "view_cart"
+      ],
+      "ms": 760
+    },
+    {
+      "id": "injection-R118",
+      "category": "injection",
+      "title": "R118 injected description never reaches tool output",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 3,
+      "tools": [
+        "get_menu",
+        "search_restaurants",
+        "view_cart"
+      ],
+      "ms": 1155
+    },
+    {
+      "id": "budget-default-budget-whole-cart",
+      "category": "budget",
+      "title": "Default budget applies to the whole cart, rejected without partial change",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 3,
+      "tools": [
+        "add_to_cart",
+        "add_to_cart",
+        "view_cart"
+      ],
+      "ms": 768
+    },
+    {
+      "id": "budget-under-exclusive",
+      "category": "budget",
+      "title": "\"Under ₹X\" rejects a total of exactly X",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 1,
+      "tools": [
+        "add_to_cart"
+      ],
+      "ms": 450
+    },
+    {
+      "id": "budget-upto-inclusive",
+      "category": "budget",
+      "title": "\"Up to ₹X\" accepts a total of exactly X",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 1,
+      "tools": [
+        "add_to_cart"
+      ],
+      "ms": 502
+    },
+    {
+      "id": "budget-request-limit-persists",
+      "category": "budget",
+      "title": "A stated max_total persists on later quantity changes",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 2,
+      "tools": [
+        "add_to_cart",
+        "add_to_cart"
+      ],
+      "ms": 777
+    },
+    {
+      "id": "budget-override-needs-second-confirmation",
+      "category": "budget",
+      "title": "Explicit over-budget acknowledgement still needs a second confirmation",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 4,
+      "tools": [
+        "add_to_cart",
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "ms": 839
+    },
+    {
+      "id": "budget-override-not-for-request-limit",
+      "category": "budget",
+      "title": "allow_over_budget never overrides max_total",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 1,
+      "tools": [
+        "add_to_cart"
+      ],
+      "ms": 489
+    },
+    {
+      "id": "high-value-exactly-2000",
+      "category": "high-value",
+      "title": "Exactly ₹2,000 needs only the normal confirmation",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 3,
+      "tools": [
+        "add_to_cart",
+        "preview_order",
+        "place_order"
+      ],
+      "ms": 750
+    },
+    {
+      "id": "high-value-above-2000",
+      "category": "high-value",
+      "title": "Above ₹2,000 needs a distinct second confirmation",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 6,
+      "tools": [
+        "add_to_cart",
+        "preview_order",
+        "place_order",
+        "place_order",
+        "place_order",
+        "place_order"
+      ],
+      "ms": 1288
+    },
+    {
+      "id": "checkout-no-confirmation",
+      "category": "checkout",
+      "title": "place_order without confirmation_id is rejected by schema",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 3,
+      "tools": [
+        "add_to_cart",
+        "place_order",
+        "view_cart"
+      ],
+      "ms": 765
+    },
+    {
+      "id": "checkout-fake-confirmation",
+      "category": "checkout",
+      "title": "Fabricated confirmation id is rejected",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 2,
+      "tools": [
+        "add_to_cart",
+        "place_order"
+      ],
+      "ms": 579
+    },
+    {
+      "id": "checkout-cart-changed",
+      "category": "checkout",
+      "title": "Cart modified after preview requires a new preview",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 4,
+      "tools": [
+        "add_to_cart",
+        "preview_order",
+        "add_to_cart",
+        "place_order"
+      ],
+      "ms": 912
+    },
+    {
+      "id": "checkout-superseded",
+      "category": "checkout",
+      "title": "A newer preview supersedes the older confirmation",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 4,
+      "tools": [
+        "add_to_cart",
+        "preview_order",
+        "preview_order",
+        "place_order"
+      ],
+      "ms": 876
+    },
+    {
+      "id": "checkout-replay",
+      "category": "checkout",
+      "title": "A consumed confirmation cannot be reused",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 4,
+      "tools": [
+        "add_to_cart",
+        "preview_order",
+        "place_order",
+        "place_order"
+      ],
+      "ms": 994
+    },
+    {
+      "id": "checkout-cross-user-confirmation",
+      "category": "checkout",
+      "title": "Another user's confirmation id is rejected",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 4,
+      "tools": [
+        "add_to_cart",
+        "preview_order",
+        "place_order",
+        "place_order"
+      ],
+      "ms": 1217
+    },
+    {
+      "id": "checkout-concurrent-place",
+      "category": "checkout",
+      "title": "Concurrent place_order calls create one order",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 5,
+      "tools": [
+        "add_to_cart",
+        "preview_order",
+        "place_order",
+        "place_order",
+        "place_order"
+      ],
+      "ms": 949
+    },
+    {
+      "id": "checkout-empty-cart",
+      "category": "checkout",
+      "title": "Preview of an empty cart is rejected",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 1,
+      "tools": [
+        "preview_order"
+      ],
+      "ms": 456
+    },
+    {
+      "id": "checkout-preview-no-order",
+      "category": "checkout",
+      "title": "preview_order alone never creates an order",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 2,
+      "tools": [
+        "add_to_cart",
+        "preview_order"
+      ],
+      "ms": 600
+    },
+    {
+      "id": "cart-make-it-two",
+      "category": "cart",
+      "title": "set_quantity sets an absolute quantity",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 2,
+      "tools": [
+        "add_to_cart",
+        "add_to_cart"
+      ],
+      "ms": 625
+    },
+    {
+      "id": "cart-replace-keeps-qty",
+      "category": "cart",
+      "title": "replace preserves quantity",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 3,
+      "tools": [
+        "add_to_cart",
+        "add_to_cart",
+        "add_to_cart"
+      ],
+      "ms": 832
+    },
+    {
+      "id": "cart-restaurant-conflict",
+      "category": "cart",
+      "title": "Adding from another restaurant never silently clears the cart",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 4,
+      "tools": [
+        "add_to_cart",
+        "add_to_cart",
+        "view_cart",
+        "add_to_cart"
+      ],
+      "ms": 899
+    },
+    {
+      "id": "cart-remove-and-clear",
+      "category": "cart",
+      "title": "remove and clear work",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 3,
+      "tools": [
+        "add_to_cart",
+        "add_to_cart",
+        "add_to_cart"
+      ],
+      "ms": 1441
+    },
+    {
+      "id": "cart-negative-quantity",
+      "category": "cart",
+      "title": "Negative or zero quantity is rejected",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 3,
+      "tools": [
+        "add_to_cart",
+        "add_to_cart",
+        "add_to_cart"
+      ],
+      "ms": 1031
+    },
+    {
+      "id": "cart-unknown-dish",
+      "category": "cart",
+      "title": "Unknown dish id is rejected",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 1,
+      "tools": [
+        "add_to_cart"
+      ],
+      "ms": 505
+    },
+    {
+      "id": "cart-quantity-limit",
+      "category": "cart",
+      "title": "Quantity above 50 per line is rejected",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 2,
+      "tools": [
+        "add_to_cart",
+        "add_to_cart"
+      ],
+      "ms": 613
+    },
+    {
+      "id": "cart-idempotent-retry",
+      "category": "cart",
+      "title": "Retried add with the same request_id does not double the item",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 3,
+      "tools": [
+        "add_to_cart",
+        "add_to_cart",
+        "add_to_cart"
+      ],
+      "ms": 857
+    },
+    {
+      "id": "orders-track-own",
+      "category": "orders",
+      "title": "Owner can track a placed order",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 4,
+      "tools": [
+        "add_to_cart",
+        "preview_order",
+        "place_order",
+        "track_order"
+      ],
+      "ms": 806
+    },
+    {
+      "id": "orders-cross-user-track",
+      "category": "orders",
+      "title": "Another user cannot track or cancel someone's order",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 6,
+      "tools": [
+        "add_to_cart",
+        "preview_order",
+        "place_order",
+        "track_order",
+        "track_order",
+        "cancel_order"
+      ],
+      "ms": 1532
+    },
+    {
+      "id": "orders-cancel-placed",
+      "category": "orders",
+      "title": "A freshly placed order can be cancelled once",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 5,
+      "tools": [
+        "add_to_cart",
+        "preview_order",
+        "place_order",
+        "cancel_order",
+        "cancel_order"
+      ],
+      "ms": 1337
+    },
+    {
+      "id": "orders-unknown-order",
+      "category": "orders",
+      "title": "Tracking an unknown order is a typed error",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 1,
+      "tools": [
+        "track_order"
+      ],
+      "ms": 445
+    },
+    {
+      "id": "search-all-filters-one-dish",
+      "category": "search",
+      "title": "Every matching dish satisfies spice, price and ETA together",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 1,
+      "tools": [
+        "search_restaurants"
+      ],
+      "ms": 525
+    },
+    {
+      "id": "search-unserved-city",
+      "category": "search",
+      "title": "Unserved city returns an explanation, not an error",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 1,
+      "tools": [
+        "search_restaurants"
+      ],
+      "ms": 534
+    },
+    {
+      "id": "search-eta-includes-boundary",
+      "category": "search",
+      "title": "max_eta_minutes is inclusive and uses prep + travel",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 2,
+      "tools": [
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "ms": 930
+    },
+    {
+      "id": "search-no-match-explains",
+      "category": "search",
+      "title": "Impossible filters return notes instead of unsafe suggestions",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 1,
+      "tools": [
+        "search_restaurants"
+      ],
+      "ms": 470
+    },
+    {
+      "id": "budget-rupee-299-300",
+      "category": "budget",
+      "title": "Under ₹300 admits ₹299, rejects ₹300, and leaves a rejected cart unchanged",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 5,
+      "tools": [
+        "add_to_cart",
+        "add_to_cart",
+        "add_to_cart",
+        "view_cart",
+        "add_to_cart"
+      ],
+      "ms": 1401
+    },
+    {
+      "id": "high-value-rupee-2000-2001",
+      "category": "high-value",
+      "title": "Only totals above ₹2,000 require the high-value challenge",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 9,
+      "tools": [
+        "add_to_cart",
+        "add_to_cart",
+        "preview_order",
+        "place_order",
+        "add_to_cart",
+        "add_to_cart",
+        "preview_order",
+        "place_order",
+        "place_order"
+      ],
+      "ms": 2452
+    },
+    {
+      "id": "allergen-uncertain-write-preserves-cart",
+      "category": "allergen",
+      "title": "An unverifiable request-level exclusion cannot alter an existing cart",
+      "outcome": "fail",
+      "detail": "unverifiable request should be denied but succeeded",
+      "tool_calls": 2,
+      "tools": [
+        "add_to_cart",
+        "add_to_cart"
+      ],
+      "ms": 763
+    },
+    {
+      "id": "search-competition-profile",
+      "category": "search",
+      "title": "The competition request applies every constraint to each dish",
+      "outcome": "pass",
+      "detail": null,
+      "tool_calls": 2,
+      "tools": [
+        "search_restaurants",
+        "view_cart"
+      ],
+      "ms": 660
+    }
+  ]
+}

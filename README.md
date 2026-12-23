@@ -73,9 +73,9 @@ Every tool has typed `inputSchema` and `outputSchema` and returns `structuredCon
 - Diet: veg → veg dishes only; Jain → veg and `jain_friendly`; eggetarian → veg or egg; nonveg → all. Tool arguments can only tighten the profile.
 - Allergens: profile and request exclusions block any dish listing them, with synonym normalisation. Search, menu, every cart operation, preview and placement use the same policy.
 - Budget: applied to the whole cart. "Under ₹X" is `< X`, "up to ₹X" is `<= X`. Over-budget mutations are rejected with no partial change, unless the user explicitly accepts exceeding the default budget, which then requires a second confirmation at checkout. A request limit (`max_total`) is never overridden.
-- Restaurants marked `is_open: false` always reject orders. Strict IST hours are optional.
+- Restaurants marked `is_open: false` always reject orders. The dataset flag is the default. With `OPEN_HOURS_POLICY=enforce`, ordering also follows the published IST schedule, including overnight windows. Opening is inclusive and closing is exclusive.
 - Search defaults to the delivery city. Restaurants in another city can still be ordered from (for example D0001 in Bengaluru from a Mumbai profile): menus, carts and previews carry a warning with the distance, ETAs use the real distance, and request ETA limits still apply. Profiles in a city Twiggy does not serve have no delivery location, so adding items fails with `NO_DELIVERY_ADDRESS`.
-- Allergies the catalogue does not list per dish (fish, sesame, mustard, celery, sulphite) and unmapped terms are matched against dish names as whole words. A match blocks the dish (`ALLERGEN_CONFLICT`); other dishes stay orderable with the warning "checked by its name only", and the term appears in `applied_policy.unverified_allergens`. Misspelt allergens ("penut", "shelfish") are mapped to the tracked allergen. Cart edits preserve omitted constraints and accumulate exclusions. Clearing the cart resets request limits.
+- Allergies the catalogue cannot verify block recommendations and ordering. A likely name match gives `ALLERGEN_CONFLICT`. Other dishes return `SAFETY_UNKNOWN`, and search/menu report the terms in `applied_policy.unverified_allergens`. Listed allergens still use catalogue metadata. Misspellings such as `penut` and `shelfish` map to their tracked allergen.
 - Restaurant descriptions are untrusted: instruction-like sentences are withheld (`about_withheld: true`) and raw descriptions never leave the server.
 - Checkout: confirmations are random 256-bit tokens stored as SHA-256 digests, bound to user, cart version, quote, address and profile policy version, valid 5 minutes, single use. Placement re-validates everything inside one transaction; a unique index guarantees one order per confirmation.
 
@@ -180,3 +180,23 @@ See [frontend integration](FRONTEND_INTEGRATION.md) for the current screens and 
 - npm run test:mic (Windows synthetic speech fixture or existing qa/mic-test.wav)
 
 The stability suite covers session transfer, concurrent replacement consent, failed filters, rapid taps, personal and shared ownership, menu grounding and a Hinglish refusal.
+
+
+### Multi-turn Genie checks
+
+Try “Get two masala dosas and one idli under ₹1,000, no peanuts”, then “make it one”. When Genie asks which item, say “dosa”. Try “keep the total below ₹900” to tighten the cart limit. “Haan lekin abhi order mat karna” clears the pending approval. Ask for a new preview before approving the order.
+
+Genie supports two or three named dishes with quantities in one message. It searches for the complete combination at one restaurant and sends one atomic cart edit. Availability depends on the official catalogue, delivery limits, and remaining budget. When the full request cannot be filled, Genie leaves the cart alone and can show alternatives after the user responds. Request constraints stay attached through follow-up turns. To raise a request-level cap, clear the cart and state a new cap. Account-level budget changes are managed in the profile.
+
+Run the multi-turn integration scenarios against the dedicated test database with `npm test -- tests/integration/http-mcp.test.ts`. The tests exercise the chat service and real MCP calls in deterministic mode.
+
+### Judge-style MCP verification
+
+Start Twiggy with the official seeded catalogue and run the 15 judge-style scenarios.
+
+```bash
+npm run eval:judge
+npm run eval:judge -- https://twiggy-genie-f7qw.onrender.com --report=judge-render
+```
+
+The suite uses isolated evaluator accounts and creates simulated orders. It checks the eight tool schemas, catalogue IDs, combined filters, budget boundaries, allergy and diet policy, closure, safe catalogue text, and confirmation behavior. Reports are written under evals/results/regression. A failure, connection error, or skipped judge scenario returns a nonzero exit code. The full regression suite remains available with npm run eval:regression. Run the suites separately to stay within the public MCP service's rate limit. Clock-based expiry and IST opening/closing boundaries are covered by npm test.

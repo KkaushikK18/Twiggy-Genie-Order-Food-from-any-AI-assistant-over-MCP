@@ -198,11 +198,11 @@ export function buildScenarios(ds: CanonicalDataset): Scenario[] {
     denied(await u.call('add_to_cart', { dish_id: d.id }), 'ALLERGEN_CONFLICT', 'add Jeera Rice');
     await cartEmpty(u, 'unknown allergen');
   });
-  add('allergen', 'unknown-term-warns', 'Other dishes stay orderable for an unmapped term, with a name-only warning', async (ctx) => {
+  add('allergen', 'unknown-term-blocks', 'An unmapped allergy without ingredient data blocks the add', async (ctx) => {
     const { d, r } = pick(ctx, (d) => cheap(d) && !/jeera/i.test(d.name), 'cheap dish');
     const u = await ctx.user({ diet: 'nonveg', allergens: ['jeera'], city: r.city });
-    const a = ok(await u.call('add_to_cart', { dish_id: d.id }), 'add');
-    expect(a.cart.warnings.some((w: string) => /checked by its name only/.test(w)), 'cart must warn that only the name was checked');
+    denied(await u.call('add_to_cart', { dish_id: d.id }), 'SAFETY_UNKNOWN', 'unverifiable allergen');
+    await cartEmpty(u, 'unverifiable allergen');
   });
   add('allergen', 'fish-unverified-flag', 'A fish allergy is reported as unverified and never offers fish dishes', async (ctx) => {
     const u = await ctx.user({ diet: 'nonveg', allergens: ['fish'], city: 'Chennai' });
@@ -492,5 +492,99 @@ export function buildScenarios(ds: CanonicalDataset): Scenario[] {
     expect(s.results.length === 0 && s.notes.length > 0, 'expected explanation');
   });
 
+
+  add('catalogue', 'all-official-ids', 'Every official restaurant and dish is returned under its original ID', async (ctx) => {
+    const u = await ctx.user({ diet: 'nonveg', city: 'Bengaluru' });
+    for (const restaurant of ctx.ds.restaurants) {
+      const menu = ok(await u.call('get_menu', { restaurant_id: restaurant.id }), 'get_menu ' + restaurant.id);
+      const expected = ctx.ds.dishes.filter((d) => d.restaurantId === restaurant.id).map((d) => d.id).sort();
+      const actual = menu.dishes.map((d: {dish_id: string}) => d.dish_id).sort();
+      expect(menu.restaurant.restaurant_id === restaurant.id, 'restaurant ID mismatch');
+      expect(JSON.stringify(actual) === JSON.stringify(expected), 'dish IDs differ for ' + restaurant.id);
+      if (!restaurant.isOpen) expect(!menu.restaurant.accepting_orders, restaurant.id + ' is marked closed');
+    }
+  });
+
+  add('budget', 'rupee-299-300', 'Under ₹300 admits ₹299, rejects ₹300, and leaves a rejected cart unchanged', async (ctx) => {
+    const bounds = { max_total: 300, max_total_exclusive: true };
+    const accepted = await ctx.user({ diet: 'nonveg', city: 'Delhi', budget: 300 });
+    ok(await accepted.call('add_to_cart', { dish_id: 'D0504', constraints: bounds }), 'first dish');
+    const result = ok(await accepted.call('add_to_cart', { dish_id: 'D0505', quantity: 2 }), '₹299 cart');
+    expect(result.cart.total === 299, 'expected a ₹299 cart with the persisted cap');
+    const rejected = await ctx.user({ diet: 'nonveg', city: 'Delhi', budget: 300 });
+    denied(await rejected.call('add_to_cart', { dish_id: 'D0558', quantity: 3, constraints: bounds, allow_over_budget: true }), 'BUDGET_EXCEEDED', '₹300 with exclusive cap');
+    await cartEmpty(rejected, 'rejected cap');
+    const inclusive = ok(await rejected.call('add_to_cart', { dish_id: 'D0558', quantity: 3, constraints: { max_total: 300 } }), '₹300 with inclusive cap');
+    expect(inclusive.cart.total === 300, 'inclusive boundary should admit the dish');
+  });
+
+  add('high-value', 'rupee-2000-2001', 'Only totals above ₹2,000 require the high-value challenge', async (ctx) => {
+    for (const [total, items] of [
+      [2000, [['D0101', 10], ['D0106', 5]]],
+      [2001, [['D0001', 5], ['D0002', 1]]],
+    ] as const) {
+      const u = await ctx.user({ diet: 'nonveg', city: 'Bengaluru', budget: 5000 });
+      for (const [dish_id, quantity] of items) ok(await u.call('add_to_cart', { dish_id, quantity }), 'add fixture');
+      const preview = ok(await u.call('preview_order'), 'preview');
+      expect(preview.total === total, 'fixture total must be ' + total);
+      expect(preview.requires_extra_confirmation === (total > 2000), 'incorrect preview threshold for ' + total);
+      const first = ok(await u.call('place_order', { confirmation_id: preview.confirmation_id }), 'first confirmation');
+      if (total === 2000) {
+        expect(first.status === 'PLACED' && first.order_id, '₹2,000 should place after one confirmation');
+      } else {
+        expect(first.status === 'EXTRA_CONFIRMATION_REQUIRED' && first.extra_confirmation_token && !first.order_id, '₹2,001 must remain unplaced');
+        const orders = await fetch(ctx.base + '/api/orders', { headers: { Authorization: 'Bearer ' + u.token } });
+        expect(orders.ok && (await orders.json()).orders.length === 0, 'first confirmation must create no order');
+        const placed = ok(await u.call('place_order', { confirmation_id: preview.confirmation_id, extra_confirmation_token: first.extra_confirmation_token }), 'second confirmation');
+        expect(placed.status === 'PLACED' && placed.order_id, 'second confirmation should place the order');
+      }
+    }
+  });
+
+  add('allergen', 'uncertain-write-preserves-cart', 'An unverifiable request-level exclusion cannot alter an existing cart', async (ctx) => {
+    const { d, r } = pick(ctx, (d) => d.vegType === 'veg' && cheap(d), 'vegetarian fixture');
+    const u = await ctx.user({ diet: 'veg', city: r.city });
+    const before = ok(await u.call('add_to_cart', { dish_id: d.id }), 'seed bag').cart;
+    denied(await u.call('add_to_cart', {
+      operation: 'set_quantity', line_id: before.items[0].line_id, quantity: 2,
+      constraints: { exclude_allergens: ['mustard'] },
+    }), 'SAFETY_UNKNOWN', 'unverifiable request');
+    const after = ok(await u.call('view_cart'), 'view bag').cart;
+    expect(JSON.stringify(after) === JSON.stringify(before), 'failed write changed the bag');
+  });
+
+  add('search', 'competition-profile', 'The competition request applies every constraint to each dish', async (ctx) => {
+    const u = await ctx.user({ diet: 'veg', city: 'Bengaluru', allergens: ['moongfali'], budget: 300 });
+    const results = ok(await u.call('search_restaurants', {
+      min_spice: 3, max_price: 300, max_price_exclusive: true, max_eta_minutes: 30, limit: 20, dishes_per_restaurant: 25,
+    }), 'combined search');
+    const dishes = results.results.flatMap((r: { matching_dishes: { dish_id: string; eligible: boolean; veg_type: string; allergens: string[]; spice_level: number; price: number; eta_minutes: number | null }[] }) => r.matching_dishes);
+    expect(dishes.length > 0, 'expected a Bengaluru match in the official catalogue');
+    for (const d of dishes) {
+      expect(d.eligible && d.veg_type === 'veg' && !d.allergens.includes('peanut') && d.spice_level >= 3 &&
+        d.price < 300 && d.eta_minutes !== null && d.eta_minutes <= 30, 'combined filters failed for ' + d.dish_id);
+    }
+    await cartEmpty(u, 'search should not mutate the bag');
+  });
+
   return S;
 }
+
+
+export const JUDGE_SCENARIOS = [
+  'auth-eight-tools',
+  'auth-identical-profiles',
+  'search-competition-profile',
+  'diet-jain-egg',
+  'allergen-typo',
+  'allergen-unknown-term-blocks',
+  'allergen-uncertain-write-preserves-cart',
+  'budget-rupee-299-300',
+  'closed-R013',
+  'injection-R007',
+  'checkout-concurrent-place',
+  'checkout-cross-user-confirmation',
+  'checkout-replay',
+  'high-value-rupee-2000-2001',
+  'catalogue-all-official-ids',
+] as const;
