@@ -2,8 +2,11 @@ name: ci
 on:
   push:
   pull_request:
+permissions:
+  contents: read
 jobs:
   test:
+    timeout-minutes: 20
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -35,14 +38,30 @@ jobs:
       - run: npm run db:seed
       - run: npm run db:verify
       - run: npm test
-      - name: MCP smoke and regression against a live server
+      - run: npm run verify:assets
+      - run: npx playwright install --with-deps chromium
+      - name: Check Render startup, judge scenarios, MCP and browser flows
+        env:
+          GENIE_MODE: rules
+          AUTH_RATE_PER_MINUTE: 120
         run: |
-          GENIE_MODE=rules AUTH_RATE_PER_MINUTE=120 npm start &
-          for i in $(seq 1 30); do curl -sf localhost:3000/readyz && break; sleep 1; done
+          set -euo pipefail
+          start_server() {
+            node --import tsx scripts/start-render.ts &
+            server=$!
+            trap 'kill "$server" 2>/dev/null || true' EXIT
+            npm run verify:ready
+            kill -0 "$server"
+          }
+          start_server
+          npm run eval:judge
+          # Reset the per-process MCP rate limit between the two suites.
+          kill "$server"
+          wait "$server"
+          trap - EXIT
+          start_server
           npm run smoke:mcp
           npm run eval:regression
-          npm run verify:assets
-          npx playwright install --with-deps chromium
           npm run test:e2e
           npm run test:day3
           npm run test:stability

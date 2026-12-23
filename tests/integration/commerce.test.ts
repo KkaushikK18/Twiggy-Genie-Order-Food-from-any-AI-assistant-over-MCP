@@ -132,6 +132,22 @@ describe('restaurant status', () => {
 });
 
 describe('budget', () => {
+  it('commits a compound add once, or rolls it back completely on a denied line or total', async () => {
+    const p = P((await newUser(env, { diet: 'veg', allergens: ['peanut'], budget: 1500 })).userId);
+    const first = await mutateCart(env.ctx, p, { dish_id: 'D0001' });
+    const start = first.cart;
+    const selection = { items: [{ dish_id: 'D0008', quantity: 1 }, { dish_id: 'D0002', quantity: 1 }] };
+    await expectCode(mutateCart(env.ctx, p, selection), 'DIET_CONFLICT');
+    const safe = { items: [{ dish_id: 'D0008', quantity: 1 }, { dish_id: 'D0005', quantity: 1 }] };
+    await expectCode(mutateCart(env.ctx, p, { ...safe, constraints: { max_total: 900 } }), 'BUDGET_EXCEEDED');
+    expect((await viewCart(env.ctx, p)).cart).toMatchObject({ version: start.version, items: start.items });
+    const request = { ...safe, request_id: 'compound-add-once', expected_version: start.version };
+    const added = await mutateCart(env.ctx, p, request);
+    expect(added.cart.version).toBe(start.version + 1);
+    expect(added.cart.items).toHaveLength(3);
+    expect((await mutateCart(env.ctx, p, request)).cart.items).toEqual(added.cart.items);
+  });
+
   it('rejects a mutation that pushes the whole cart over the default budget, with no partial change', async () => {
     const dish = await findDish(env, sql`${OPEN_BLR} and d.veg_type='veg' and d.price_paise between 20000 and 30000`);
     const u = await newUser(env, { diet: 'veg', budget: (dish.price_paise / 100) * 2 });
@@ -397,21 +413,15 @@ describe('Day 1 delivery and policy boundaries', () => {
     expect((await viewCart(env.ctx, p)).cart.constraints).toMatchObject({ max_total: null, diet: null, exclude_allergens: [] });
   });
 
-  it.each(['fish', 'mustard'])('screens untracked %s exclusions by name and warns everywhere', async (allergen) => {
+  it.each(['fish', 'mustard'])('blocks when %s cannot be verified', async (allergen) => {
     const p = P((await newUser(env, { diet: 'nonveg', allergens: [allergen] })).userId);
-    const search = await searchRestaurants(env.ctx, p, { limit: 20, dishes_per_restaurant: 25 });
+    const search = await searchRestaurants(env.ctx, p, {});
     expect(search.applied_policy.unverified_allergens).toEqual([allergen]);
-    const offered = search.results.flatMap((r) => r.matching_dishes);
-    expect(offered.length).toBeGreaterThan(0);
-    for (const dish of offered) {
-      if (allergen === 'fish') expect(dish.name).not.toMatch(/fish|coastal/i);
-      expect(dish.warnings.join(' ')).toMatch(new RegExp(`${allergen} is not listed per dish`));
-    }
+    expect(search.results).toHaveLength(0);
+    expect(search.notes.join(' ')).toMatch(/cannot verify these allergens/);
     const d = await findDish(env, sql`${OPEN_BLR} and d.name ilike 'idli%'`);
-    const added = await mutateCart(env.ctx, p, { dish_id: d.id });
-    expect(added.cart.warnings.join(' ')).toMatch(/checked by its name only/);
-    const preview = await previewOrder(env.ctx, p, {});
-    expect(preview.warnings.join(' ')).toMatch(/checked by its name only/);
+    await expectCode(mutateCart(env.ctx, p, { dish_id: d.id }), 'SAFETY_UNKNOWN');
+    expect((await viewCart(env.ctx, p)).cart.items).toHaveLength(0);
   });
 
   it('blocks fish and coastal dishes for a fish allergy at every write path', async () => {
@@ -421,10 +431,6 @@ describe('Day 1 delivery and policy boundaries', () => {
       await expectCode(mutateCart(env.ctx, p, { dish_id: d.id }), 'ALLERGEN_CONFLICT');
       expect((await getMenu(env.ctx, p, { restaurant_id: d.restaurant_id })).dishes.find((x) => x.dish_id === d.id)!.eligible).toBe(false);
     }
-    const safe = await findDish(env, sql`${OPEN_BLR} and d.name ilike 'idli%'`);
-    const added = await mutateCart(env.ctx, p, { dish_id: safe.id });
-    const fishFry = await findDish(env, sql`d.restaurant_id = ${safe.restaurant_id} and d.name ilike 'fish fry%'`).catch(() => null);
-    if (fishFry) await expectCode(mutateCart(env.ctx, p, { operation: 'replace', line_id: added.cart.items[0].line_id, dish_id: fishFry.id }), 'ALLERGEN_CONFLICT');
   });
 
   it('treats a misspelt tracked allergen as that allergen', async () => {

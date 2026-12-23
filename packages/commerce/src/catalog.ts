@@ -154,6 +154,11 @@ function matchesFilter(c: Candidate, f: DishFilter): boolean {
   return true;
 }
 
+function unverifiedAllergenNotes(policy: EffectivePolicy): string[] {
+  const terms = [...policy.untrackedExclusions, ...policy.otherExclusions];
+  return terms.length ? [`The catalogue cannot verify these allergens: ${terms.join(', ')}. Dishes cannot be ordered with these exclusions.`] : [];
+}
+
 export async function searchRestaurants(
   ctx: CommerceContext,
   principal: Principal,
@@ -303,7 +308,7 @@ export async function searchRestaurants(
     total_restaurants: rows.length,
     next_cursor: offset + limit < rows.length ? String(offset + limit) : null,
     ...base,
-    notes,
+    notes: [...unverifiedAllergenNotes(policy), ...notes],
   };
 }
 
@@ -356,6 +361,6 @@ export async function getMenu(ctx: CommerceContext, principal: Principal, input:
     total_dishes: dRows.length,
     eligible_dishes: evals.filter((e) => e.summary.eligible).length,
     applied_policy: appliedPolicy(policy, user.profile.budgetPaise),
-    notes,
+    notes: [...unverifiedAllergenNotes(policy), ...notes],
   };
 }

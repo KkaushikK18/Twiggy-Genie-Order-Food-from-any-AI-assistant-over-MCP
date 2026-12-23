@@ -172,7 +172,7 @@ export const GetMenuInput = z.object({
 });
 export type GetMenuInput = z.infer<typeof GetMenuInput>;
 
-export const CART_OPERATIONS = ['add', 'set_quantity', 'remove', 'replace', 'clear'] as const;
+export const CART_OPERATIONS = ['add', 'set_quantity', 'remove', 'replace', 'clear', 'set_constraints'] as const;
 export type CartOperation = (typeof CART_OPERATIONS)[number];
 
 export const AddToCartInput = z.object({
@@ -181,9 +181,13 @@ export const AddToCartInput = z.object({
     .enum(CART_OPERATIONS)
     .optional()
     .describe(
-      'add (default): add dish_id, incrementing an existing line. set_quantity: set line_id to an absolute quantity. remove: remove line_id. replace: swap line_id for dish_id keeping quantity unless given. clear: empty the cart.',
+      'add (default): add dish_id, incrementing an existing line. set_quantity: set line_id to an absolute quantity. remove: remove line_id. replace: swap line_id for dish_id keeping quantity unless given. clear: empty the cart. set_constraints: update limits without changing items.',
     ),
-  dish_id: z.string().min(1).max(20).optional().describe('Required for add and replace, e.g. "D0001"'),
+  dish_id: z.string().min(1).max(20).optional().describe('Single dish for add or replace, e.g. "D0001"'),
+  items: z.array(z.object({
+    dish_id: z.string().min(1).max(20),
+    quantity: z.number().int().min(1).max(50),
+  }).strict()).min(2).max(3).optional().describe('Add two or three dish selections atomically. Use with add only and omit dish_id, line_id and quantity.'),
   quantity: z.number().int().min(1).max(50).optional().describe('Default 1 for add; absolute value for set_quantity'),
   line_id: z.string().min(1).max(64).optional().describe('Cart line id from view_cart; required for set_quantity, remove, replace'),
   restaurant_id: z.string().max(20).optional().describe('Optional consistency check against the dish'),

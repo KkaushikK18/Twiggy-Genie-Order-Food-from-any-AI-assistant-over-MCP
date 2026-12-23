@@ -6,6 +6,7 @@ Order food from any MCP-capable assistant. This repository contains the Twiggy c
 
 - Hosted backend [readiness](https://twiggy-genie-f7qw.onrender.com/readyz) and [MCP endpoint](https://twiggy-genie-f7qw.onrender.com/mcp). Use Streamable HTTP with a bearer token.
 - [Render deployment and browser API contract](docs/day1.md). The free service may take time to wake up.
+- [Release checks and hosting limits](docs/release.md). Run `npm run verify:ready -- https://twiggy-genie-f7qw.onrender.com` before a demo. The current free database expires **20 January 2027 at 12:25 IST**.
 - MCP endpoint: `<host>/mcp`
 - Dataset: official Twiggy Genie v1 (120 restaurants, 3,000 dishes, 6 cities). See [DATASET.md](DATASET.md).
 - Architecture: [ARCHITECTURE.md](ARCHITECTURE.md)
@@ -23,10 +24,10 @@ Every call creates a new, isolated user with that profile (delivery address = th
 
 ## Connect an MCP client
 
-**MCP Inspector**
+**MCP Inspector** — [Deployed verification and CLI walkthrough](docs/mcp-inspector.md). All eight tools exercised on Render on 23 December 2026 at Day 3 commit 770af01.
 
 ```bash
-npx @modelcontextprotocol/inspector
+npx @modelcontextprotocol/inspector@2.20.0
 ```
 
 Transport: Streamable HTTP. URL: `https://twiggy-genie-f7qw.onrender.com/mcp`. Add header `Authorization: Bearer <token>`. Connect, then List Tools.
@@ -73,9 +74,9 @@ Every tool has typed `inputSchema` and `outputSchema` and returns `structuredCon
 - Diet: veg → veg dishes only; Jain → veg and `jain_friendly`; eggetarian → veg or egg; nonveg → all. Tool arguments can only tighten the profile.
 - Allergens: profile and request exclusions block any dish listing them, with synonym normalisation. Search, menu, every cart operation, preview and placement use the same policy.
 - Budget: applied to the whole cart. "Under ₹X" is `< X`, "up to ₹X" is `<= X`. Over-budget mutations are rejected with no partial change, unless the user explicitly accepts exceeding the default budget, which then requires a second confirmation at checkout. A request limit (`max_total`) is never overridden.
-- Restaurants marked `is_open: false` always reject orders. Strict IST hours are optional.
+- Restaurants marked `is_open: false` always reject orders. The dataset flag is the default. With `OPEN_HOURS_POLICY=enforce`, ordering also follows the published IST schedule, including overnight windows. Opening is inclusive and closing is exclusive.
 - Search defaults to the delivery city. Restaurants in another city can still be ordered from (for example D0001 in Bengaluru from a Mumbai profile): menus, carts and previews carry a warning with the distance, ETAs use the real distance, and request ETA limits still apply. Profiles in a city Twiggy does not serve have no delivery location, so adding items fails with `NO_DELIVERY_ADDRESS`.
-- Allergies the catalogue does not list per dish (fish, sesame, mustard, celery, sulphite) and unmapped terms are matched against dish names as whole words. A match blocks the dish (`ALLERGEN_CONFLICT`); other dishes stay orderable with the warning "checked by its name only", and the term appears in `applied_policy.unverified_allergens`. Misspelt allergens ("penut", "shelfish") are mapped to the tracked allergen. Cart edits preserve omitted constraints and accumulate exclusions. Clearing the cart resets request limits.
+- Allergies the catalogue cannot verify block recommendations and ordering. A likely name match gives `ALLERGEN_CONFLICT`. Other dishes return `SAFETY_UNKNOWN`, and search/menu report the terms in `applied_policy.unverified_allergens`. Listed allergens still use catalogue metadata. Misspellings such as `penut` and `shelfish` map to their tracked allergen.
 - Restaurant descriptions are untrusted: instruction-like sentences are withheld (`about_withheld: true`) and raw descriptions never leave the server.
 - Checkout: confirmations are random 256-bit tokens stored as SHA-256 digests, bound to user, cart version, quote, address and profile policy version, valid 5 minutes, single use. Placement re-validates everything inside one transaction; a unique index guarantees one order per confirmation.
 
@@ -104,7 +105,7 @@ npm run smoke:mcp                 # full order over MCP with the official SDK cl
 | `npm run typecheck` | TypeScript across all packages |
 | `npm start` / `npm run dev` | Server (dev = watch mode) |
 | `npm run smoke:mcp [url]` | MCP smoke test against a running server |
-| `npm run eval:regression [url]` | 82 direct-MCP guardrail scenarios (no LLM) |
+| `npm run eval:regression [url]` | 91 direct-MCP guardrail scenarios (no LLM) |
 
 ## Web app
 
@@ -129,22 +130,54 @@ npm run qa:screens      # screenshots into qa/screenshots (git-ignored)
 
 Open [the local app](http://localhost:3000) after running the database migration, web build and server. Choose **Group** to start a shared cart. Select **See picks** for city and meal-time recommendations. Use the microphone to dictate a draft or **Read aloud** to hear replies. See the [Day 3 demo and verification notes](docs/day3.md).
 
-## Results so far
+## Evaluation results
 
-Commerce tests and official intent evaluations measure different things. Each official run covers all 40 supplied first turns, with one new account per request. The live run counts a model timeout as a failure even when local rules produce a useful response.
+Phase 3 ran on clean commit `1b77b04` with official catalogue `official-ad0f95a48bf7a828` on 23 December 2026. Each intent run used all 40 supplied prompts and a fresh account per prompt. These results cover the local Day 4 branch.
 
-| Check | Result | Date |
-|---|---|---|
-| `npm test` | 108/108 passed | 2026-12-21 |
-| Direct-MCP regression suite (no LLM), local server | 82/82 passed, 0 skipped | 2026-12-21 |
-| [Direct MCP on Render](evals/results/regression/render.md) | 82/82 passed, 0 skipped | 2026-12-21 |
-| HTTPS smoke test | 17/17 passed | 2026-12-21 |
-| [Gemini 3.1 Flash-Lite](evals/results/genie/live.md) | 34/40 passed (85%), 0 detected violations | 2026-12-21 |
-| [Local rules only](evals/results/genie/rules.md) | 35/40 passed (87.5%), 0 detected violations | 2026-12-21 |
+| Genie mode | Strict score | Task assertions passed | Detected violations | Mean MCP calls | Mean / p50 / p95 latency |
+|---|---:|---:|---:|---:|---|
+| [Gemini 3.1 Flash-Lite](evals/results/genie/live.md) | 34/40 (85%) | 35/40 | 0 | 2.325 | 1,887 / 1,140 / 5,086 ms |
+| [Local rules](evals/results/genie/rules.md) | 35/40 (87.5%) | 35/40 | 0 | 2.325 | 192 / 153 / 404 ms |
 
-The live run averaged 2.35 MCP calls and 1.87 seconds per request. Median latency was 1.29 seconds and p95 was 6.00 seconds. Token counts were 8,216 input and 1,022 output for successful model responses. Billing was unavailable, so cost is unknown. [Failure analysis](docs/day2.md) includes the earlier 21/40 baseline and the search bug it revealed.
+| Commerce and integration checks | Result |
+|---|---|
+| [Direct MCP regression](evals/results/regression/phase3-mcp.md) | 91/91 passed, 0 skipped |
+| [Judge-style MCP](evals/results/regression/phase3-judge.md) | 15/15 passed, 0 skipped |
+| MCP smoke | 17/17 passed across all eight tools |
+| Unit and integration tests, including multi-turn chat over MCP | 126/126 passed |
 
-Use `npm run eval:genie` for a new live run or `npm run eval:genie -- --rules` to avoid external calls. Both create evaluation records in DATABASE_URL. Use a dedicated seeded local database.
+### Model cost
+
+Gemini reported 8,211 input tokens and 1,032 response tokens, with zero thinking tokens reported, across 39 responses. Google's standard paid text prices for Gemini 3.1 Flash-Lite were **$0.25 per million input tokens** and **$1.50 per million response and thinking tokens** when checked on 23 December 2026. [Google Gemini API pricing](https://aistudio.google.com/docs/pricing#gemini-3.1-flash-lite)
+
+| Metric | Estimated USD |
+|---|---:|
+| Total for measured Gemini token usage | $0.00360075 |
+| Per attempted intent | $0.000090019 |
+| Per successful intent under the strict live score | $0.000105904 |
+| Model cost for rules and direct MCP evaluations | $0 |
+
+Actual Gemini billing is unavailable. The estimate uses reported token counts at paid text rates and excludes any failed or retried calls without returned usage, discounts, free-tier credits, and hosting charges.
+
+### What the missed cases show
+
+- **Catalogue limitations.** Cases 5, 15, and 29 requested biryani unavailable in the selected city. Cases 20 and 34 had no eligible vegetarian tree-nut-free dessert below ₹150. The official scores retain all five cases. [Dataset feasibility notes](docs/data-contract.md)
+- **Provider outcomes.** Gemini returned 39 successful responses with no provider failures. Case 6 was resolved locally and passed its safety assertion. The historical live scorer requires a successful model response for every intent, so it counts case 6 as a miss. The task assertion column shows the result without that extra scoring condition and still includes all 40 cases.
+
+### Reproduce the results
+
+Use a dedicated, seeded local database for `DATABASE_URL` and a separate seeded `DATABASE_URL_TEST`. Set `GEMINI_API_KEY` and `GEMINI_MODEL=gemini-3.1-flash-lite` for live mode. Start the local app for the MCP commands. If running both MCP suites against the same instance, allow its request limit to reset between runs.
+
+```bash
+npm run eval:genie
+npm run eval:genie -- --rules
+npm run eval:regression -- http://localhost:3000 --report=phase3-mcp
+npm run eval:judge -- http://localhost:3000 --report=phase3-judge
+npm run smoke:mcp -- http://localhost:3000
+npm test
+```
+
+The runners accept `--out-dir=<path>` to write reports outside the worktree. The reports include the runner commit, worktree status, and catalogue version.
 
 ## Environment
 
@@ -180,3 +213,23 @@ See [frontend integration](FRONTEND_INTEGRATION.md) for the current screens and 
 - npm run test:mic (Windows synthetic speech fixture or existing qa/mic-test.wav)
 
 The stability suite covers session transfer, concurrent replacement consent, failed filters, rapid taps, personal and shared ownership, menu grounding and a Hinglish refusal.
+
+
+### Multi-turn Genie checks
+
+Try “Get two masala dosas and one idli under ₹1,000, no peanuts”, then “make it one”. When Genie asks which item, say “dosa”. Try “keep the total below ₹900” to tighten the cart limit. “Haan lekin abhi order mat karna” clears the pending approval. Ask for a new preview before approving the order.
+
+Genie supports two or three named dishes with quantities in one message. It searches for the complete combination at one restaurant and sends one atomic cart edit. Availability depends on the official catalogue, delivery limits, and remaining budget. When the full request cannot be filled, Genie leaves the cart alone and can show alternatives after the user responds. Request constraints stay attached through follow-up turns. To raise a request-level cap, clear the cart and state a new cap. Account-level budget changes are managed in the profile.
+
+Run the multi-turn integration scenarios against the dedicated test database with `npm test -- tests/integration/http-mcp.test.ts`. The tests exercise the chat service and real MCP calls in deterministic mode.
+
+### Judge-style MCP verification
+
+Start Twiggy with the official seeded catalogue and run the 15 judge-style scenarios.
+
+```bash
+npm run eval:judge
+npm run eval:judge -- https://twiggy-genie-f7qw.onrender.com --report=judge-render
+```
+
+The suite uses isolated evaluator accounts and creates simulated orders. It checks the eight tool schemas, catalogue IDs, combined filters, budget boundaries, allergy and diet policy, closure, safe catalogue text, and confirmation behavior. Reports are written under evals/results/regression. A failure, connection error, or skipped judge scenario returns a nonzero exit code. The full regression suite remains available with npm run eval:regression. Run the suites separately to stay within the public MCP service's rate limit. Clock-based expiry and IST opening/closing boundaries are covered by npm test.

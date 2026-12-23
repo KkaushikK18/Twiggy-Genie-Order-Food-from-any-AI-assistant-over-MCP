@@ -60,7 +60,7 @@ try {
   await snap(h, 'host');
   await btn(h, 'Lock for review').click();
   await g.getByText('Locked for review', { exact: true }).waitFor();
-  await h.locator('.partyActions .primary').click();
+  await h.locator('.partyActions').getByRole('button', { name: /^Review / }).click();
   await h.locator('.review .primary').click();
   await g.locator('.partyTotal strong').getByText(/^(placed|accepted|preparing)$/i).waitFor();
   assert.equal((await (await g.request.get(base + '/api/orders')).json()).orders.length, 0);

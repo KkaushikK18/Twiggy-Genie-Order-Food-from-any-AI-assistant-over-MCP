@@ -7,7 +7,7 @@ Use the repository Blueprint in [render.yaml](../render.yaml) on the branch cont
 Startup applies migrations, seeds the official dataset idempotently, verifies the catalogue and starts the simulator. The readiness probe is GET /readyz. For remote verification replace BASE with the HTTPS origin.
 
 ```sh
-curl -fsS "$BASE/readyz"
+npm run verify:ready -- "$BASE"
 npm run smoke:mcp -- "$BASE"
 npm run eval:regression -- "$BASE"
 ```
