@@ -6,6 +6,7 @@ Order food from any MCP-capable assistant. This repository contains the Twiggy c
 
 - Hosted backend [readiness](https://twiggy-genie-f7qw.onrender.com/readyz) and [MCP endpoint](https://twiggy-genie-f7qw.onrender.com/mcp). Use Streamable HTTP with a bearer token.
 - [Render deployment and browser API contract](docs/day1.md). The free service may take time to wake up.
+- [Release checks and hosting limits](docs/release.md). Run `npm run verify:ready -- https://twiggy-genie-f7qw.onrender.com` before a demo. The current free database expires **20 January 2027 at 12:25 IST**.
 - MCP endpoint: `<host>/mcp`
 - Dataset: official Twiggy Genie v1 (120 restaurants, 3,000 dishes, 6 cities). See [DATASET.md](DATASET.md).
 - Architecture: [ARCHITECTURE.md](ARCHITECTURE.md)

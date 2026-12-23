@@ -17,7 +17,7 @@ const check = (ok: boolean, msg: string) => {
 async function token(profile: object): Promise<string> {
   const r = await fetch(`${base}/api/eval/token`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(profile) });
   const body = (await r.json()) as { token?: string };
-  if (r.status !== 200 || !body.token) throw new Error(`eval token failed: ${r.status} ${JSON.stringify(body)}`);
+  if (r.status !== 200 || typeof body.token !== 'string' || !body.token) throw new Error(`eval token failed: ${r.status}`);
   return body.token;
 }
 

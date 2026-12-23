@@ -13,7 +13,7 @@ const TINTS = ['#fde2e4', '#e9e3fb', '#dff3ea', '#fdf0d5', '#e2eefb', '#f8e1f0']
  * policy, lock state and cart versions.
  */
 export function GroupPanel() {
-  const { group: g, close, open, send, groupAct, token, discardToken, confirm, toast } = useApp();
+  const { group: g, snapshot, genieBusy, close, open, send, groupAct, token, discardToken, confirm, toast } = useApp();
   const [link, setLink] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -50,6 +50,8 @@ export function GroupPanel() {
     [g, filter],
   );
   const openCart = g && !g.locked && !g.status;
+  // The group and chat snapshots arrive from separate reads during a lock.
+  const reviewReady = g && !genieBusy && snapshot?.cart.cart_id === g.id && snapshot.cart.version === g.version;
   const tint = (alias: string) => TINTS[(g?.people.findIndex((p) => p.alias === alias) ?? 0) % TINTS.length];
 
   return (
@@ -172,12 +174,13 @@ export function GroupPanel() {
                   <>
                     <button
                       className="primary"
+                      disabled={!reviewReady}
                       onClick={() => {
                         open({ kind: 'cart' });
                         void send('preview');
                       }}
                     >
-                      <ShoppingBag size={15} /> Review {rupees(g.total)}
+                      <ShoppingBag size={15} /> {reviewReady ? 'Review ' + rupees(g.total) : 'Syncing bag...'}
                     </button>
                     <button onClick={() => void run('unlock')}>
                       <Unlock size={15} /> Unlock cart
