@@ -38,7 +38,7 @@ export type Overlay =
   | { kind: 'filters' }
   | null;
 export type Step = { name: string; state: 'running' | 'done' | 'failed'; ms?: number; count?: number; code?: string };
-export type LiveTurn = { sent: string; status: string; answer: string; steps: Step[] };
+export type LiveTurn = { fallback?: boolean; sent: string; status: string; answer: string; steps: Step[] };
 export type Toast = { id: number; text: string; tone: 'info' | 'error' | 'success' };
 export type ConfirmRequest = {
   title: string;
@@ -519,6 +519,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           for (const part of parts) {
             if (!part.startsWith('data: ')) continue;
             const { type, payload: p } = JSON.parse(part.slice(6));
+            if (type === 'model.fallback') setLive((l) => l && { ...l, fallback: true, status: 'Checking your request…' });
             if (type === 'model.started') setLive((l) => l && { ...l, status: 'Understanding your request…' });
             if (type === 'tool.started')
               setLive((l) => l && { ...l, status: '', steps: [...l.steps, { name: p.name, state: 'running' }] });

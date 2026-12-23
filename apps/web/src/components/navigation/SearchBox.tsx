@@ -157,7 +157,12 @@ export function SearchBox() {
           type="button"
           aria-label="Start voice search"
           className="search-mic"
-          onClick={() => (user ? open({ kind: 'genie', voice: true }) : open({ kind: 'auth', mode: 'signup' }))}
+          onClick={() => {
+            const mic = document.querySelector<HTMLButtonElement>('.workspace-chat .mic');
+            if (mic) mic.click();
+            else if (user) open({ kind: 'genie', voice: true });
+            else open({ kind: 'auth', mode: 'signup' });
+          }}
         >
           <Mic size={17} />
         </button>

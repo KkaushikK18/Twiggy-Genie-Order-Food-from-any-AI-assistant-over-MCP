@@ -156,7 +156,7 @@ export function Header({ compact = false }: { compact?: boolean }) {
         <nav className="nav-actions" aria-label="Main actions">
           {user ? (
             <>
-              <button className="ask-genie" onClick={() => open({ kind: 'genie' })} aria-label="Ask Genie">
+              <button className="ask-genie" onClick={() => compact ? document.querySelector<HTMLTextAreaElement>('.workspace-chat textarea')?.focus() : open({ kind: 'genie' })} aria-label="Ask Genie">
                 <span className="genie-mark">
                   <img src={MASCOT.small} alt="" width={30} height={30} />
                 </span>
