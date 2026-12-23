@@ -23,10 +23,10 @@ Every call creates a new, isolated user with that profile (delivery address = th
 
 ## Connect an MCP client
 
-**MCP Inspector**
+**MCP Inspector** — [Deployed verification and CLI walkthrough](docs/mcp-inspector.md). All eight tools exercised on Render on 23 December 2026 at Day 3 commit 770af01.
 
 ```bash
-npx @modelcontextprotocol/inspector
+npx @modelcontextprotocol/inspector@2.20.0
 ```
 
 Transport: Streamable HTTP. URL: `https://twiggy-genie-f7qw.onrender.com/mcp`. Add header `Authorization: Bearer <token>`. Connect, then List Tools.
