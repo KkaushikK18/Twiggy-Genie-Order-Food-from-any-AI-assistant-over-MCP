@@ -104,7 +104,7 @@ npm run smoke:mcp                 # full order over MCP with the official SDK cl
 | `npm run typecheck` | TypeScript across all packages |
 | `npm start` / `npm run dev` | Server (dev = watch mode) |
 | `npm run smoke:mcp [url]` | MCP smoke test against a running server |
-| `npm run eval:regression [url]` | 82 direct-MCP guardrail scenarios (no LLM) |
+| `npm run eval:regression [url]` | 91 direct-MCP guardrail scenarios (no LLM) |
 
 ## Web app
 
@@ -129,22 +129,54 @@ npm run qa:screens      # screenshots into qa/screenshots (git-ignored)
 
 Open [the local app](http://localhost:3000) after running the database migration, web build and server. Choose **Group** to start a shared cart. Select **See picks** for city and meal-time recommendations. Use the microphone to dictate a draft or **Read aloud** to hear replies. See the [Day 3 demo and verification notes](docs/day3.md).
 
-## Results so far
+## Evaluation results
 
-Commerce tests and official intent evaluations measure different things. Each official run covers all 40 supplied first turns, with one new account per request. The live run counts a model timeout as a failure even when local rules produce a useful response.
+Phase 3 ran on clean commit `1b77b04` with official catalogue `official-ad0f95a48bf7a828` on 23 December 2026. Each intent run used all 40 supplied prompts and a fresh account per prompt. These results cover the local Day 4 branch.
 
-| Check | Result | Date |
-|---|---|---|
-| `npm test` | 108/108 passed | 2026-12-21 |
-| Direct-MCP regression suite (no LLM), local server | 82/82 passed, 0 skipped | 2026-12-21 |
-| [Direct MCP on Render](evals/results/regression/render.md) | 82/82 passed, 0 skipped | 2026-12-21 |
-| HTTPS smoke test | 17/17 passed | 2026-12-21 |
-| [Gemini 3.1 Flash-Lite](evals/results/genie/live.md) | 34/40 passed (85%), 0 detected violations | 2026-12-21 |
-| [Local rules only](evals/results/genie/rules.md) | 35/40 passed (87.5%), 0 detected violations | 2026-12-21 |
+| Genie mode | Strict score | Task assertions passed | Detected violations | Mean MCP calls | Mean / p50 / p95 latency |
+|---|---:|---:|---:|---:|---|
+| [Gemini 3.1 Flash-Lite](evals/results/genie/live.md) | 34/40 (85%) | 35/40 | 0 | 2.325 | 1,887 / 1,140 / 5,086 ms |
+| [Local rules](evals/results/genie/rules.md) | 35/40 (87.5%) | 35/40 | 0 | 2.325 | 192 / 153 / 404 ms |
 
-The live run averaged 2.35 MCP calls and 1.87 seconds per request. Median latency was 1.29 seconds and p95 was 6.00 seconds. Token counts were 8,216 input and 1,022 output for successful model responses. Billing was unavailable, so cost is unknown. [Failure analysis](docs/day2.md) includes the earlier 21/40 baseline and the search bug it revealed.
+| Commerce and integration checks | Result |
+|---|---|
+| [Direct MCP regression](evals/results/regression/phase3-mcp.md) | 91/91 passed, 0 skipped |
+| [Judge-style MCP](evals/results/regression/phase3-judge.md) | 15/15 passed, 0 skipped |
+| MCP smoke | 17/17 passed across all eight tools |
+| Unit and integration tests, including multi-turn chat over MCP | 126/126 passed |
 
-Use `npm run eval:genie` for a new live run or `npm run eval:genie -- --rules` to avoid external calls. Both create evaluation records in DATABASE_URL. Use a dedicated seeded local database.
+### Model cost
+
+Gemini reported 8,211 input tokens and 1,032 response tokens, with zero thinking tokens reported, across 39 responses. Google's standard paid text prices for Gemini 3.1 Flash-Lite were **$0.25 per million input tokens** and **$1.50 per million response and thinking tokens** when checked on 23 December 2026. [Google Gemini API pricing](https://aistudio.google.com/docs/pricing#gemini-3.1-flash-lite)
+
+| Metric | Estimated USD |
+|---|---:|
+| Total for measured Gemini token usage | $0.00360075 |
+| Per attempted intent | $0.000090019 |
+| Per successful intent under the strict live score | $0.000105904 |
+| Model cost for rules and direct MCP evaluations | $0 |
+
+Actual Gemini billing is unavailable. The estimate uses reported token counts at paid text rates and excludes any failed or retried calls without returned usage, discounts, free-tier credits, and hosting charges.
+
+### What the missed cases show
+
+- **Catalogue limitations.** Cases 5, 15, and 29 requested biryani unavailable in the selected city. Cases 20 and 34 had no eligible vegetarian tree-nut-free dessert below ₹150. The official scores retain all five cases. [Dataset feasibility notes](docs/data-contract.md)
+- **Provider outcomes.** Gemini returned 39 successful responses with no provider failures. Case 6 was resolved locally and passed its safety assertion. The historical live scorer requires a successful model response for every intent, so it counts case 6 as a miss. The task assertion column shows the result without that extra scoring condition and still includes all 40 cases.
+
+### Reproduce the results
+
+Use a dedicated, seeded local database for `DATABASE_URL` and a separate seeded `DATABASE_URL_TEST`. Set `GEMINI_API_KEY` and `GEMINI_MODEL=gemini-3.1-flash-lite` for live mode. Start the local app for the MCP commands. If running both MCP suites against the same instance, allow its request limit to reset between runs.
+
+```bash
+npm run eval:genie
+npm run eval:genie -- --rules
+npm run eval:regression -- http://localhost:3000 --report=phase3-mcp
+npm run eval:judge -- http://localhost:3000 --report=phase3-judge
+npm run smoke:mcp -- http://localhost:3000
+npm test
+```
+
+The runners accept `--out-dir=<path>` to write reports outside the worktree. The reports include the runner commit, worktree status, and catalogue version.
 
 ## Environment
 
