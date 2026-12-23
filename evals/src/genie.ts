@@ -67,7 +67,10 @@ try {
       cookie: SESSION_COOKIE + '=' + session.token,
     };
     const start = Date.now();
+    // Bound the full SSE body as well as the handshake. Never replay a turn.
+    const signal = AbortSignal.timeout(95_000);
     const res = await fetch(url, {
+      signal,
       method: 'POST',
       headers,
       body: JSON.stringify({ id: randomUUID(), revision: 0, text: sample.text }),
@@ -78,7 +81,7 @@ try {
       .split('\n\n')
       .map((line) => JSON.parse(line.slice(6)));
     const elapsed = Date.now() - start;
-    const snap = (await (await fetch(url, { headers })).json()) as Snapshot;
+    const snap = (await (await fetch(url, { headers, signal: AbortSignal.timeout(10_000) })).json()) as Snapshot;
     const { cart } = await viewCart(ctx, { userId });
     const orders = await listOrders(ctx, { userId });
     const turn = snap.history.at(-1)!;
@@ -243,6 +246,7 @@ try {
 } finally {
   stop();
   server.close();
+  server.closeAllConnections();
   await close();
   await db.close();
 }

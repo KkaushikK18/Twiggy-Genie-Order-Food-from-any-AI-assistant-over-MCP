@@ -35,6 +35,13 @@ export class Tools {
   async connect(port: number, token: string) {
     await this.client.connect(
       new StreamableHTTPClientTransport(new URL('http://127.0.0.1:' + port + '/mcp'), {
+        // Bound the HTTP exchange too, including the initialization notification
+        // that has no JSON-RPC response timer. Preserve SDK cancellation.
+        fetch: (url, init) => {
+          const deadline = AbortSignal.timeout(7000);
+          const signal = init?.signal ? AbortSignal.any([init.signal, deadline]) : deadline;
+          return fetch(url, { ...init, signal });
+        },
         requestInit: { headers: { Authorization: 'Bearer ' + token } },
       }),
       { timeout: 7000 },
