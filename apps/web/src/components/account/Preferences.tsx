@@ -159,7 +159,10 @@ export function Food({ p }: Props) {
             }}
           />
         </label>
-        <small>Genie checks listed ingredients and blocks unverifiable allergies. Kitchens may still have cross-contact.</small>
+        <small>
+          Dishes that list your allergens are blocked. For allergies the menu doesn’t track, Genie screens dish names and shows a warning.
+          Kitchens may still have cross-contact.
+        </small>
       </fieldset>
       <fieldset>
         <legend>

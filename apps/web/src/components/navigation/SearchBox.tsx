@@ -8,6 +8,7 @@ import { categoryNames, useImageMaps } from '../../services/images.js';
 import { rupees } from '../../services/format.js';
 import { navigate } from '../../services/router.js';
 import { DishPhoto } from '../shared/bits.js';
+import { genieControl } from '../genie/Composer.js';
 
 type Item =
   | { kind: 'genie'; text: string }
@@ -158,7 +159,7 @@ export function SearchBox() {
           aria-label="Start voice search"
           className="search-mic"
           onClick={() => {
-            const mic = document.querySelector<HTMLButtonElement>('.workspace-chat .mic');
+            const mic = genieControl<HTMLButtonElement>('workspace', 'mic');
             if (mic) mic.click();
             else if (user) open({ kind: 'genie', voice: true });
             else open({ kind: 'auth', mode: 'signup' });

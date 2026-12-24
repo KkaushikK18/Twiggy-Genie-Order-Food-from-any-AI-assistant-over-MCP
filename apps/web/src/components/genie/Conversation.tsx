@@ -7,6 +7,7 @@ import { MASCOT } from '../../services/images.js';
 import { navigate } from '../../services/router.js';
 import { CheckoutReview } from '../checkout/CheckoutReview.js';
 import { DietMark, DishPhoto } from '../shared/bits.js';
+import { genieControl } from './Composer.js';
 
 function Trace({ steps, mode, live = false }: { steps: (Step | Exchange['tools'][number])[]; mode?: string; live?: boolean }) {
   const fallback = mode === 'Local fallback' && (
@@ -55,9 +56,7 @@ function Welcome({ compact }: { compact: boolean }) {
   ];
   function suggest(text: string) {
     setDraft(text);
-    const input =
-      document.querySelector<HTMLTextAreaElement>('.genie-drawer textarea') ??
-      document.querySelector<HTMLTextAreaElement>('.workspace-chat textarea');
+    const input = genieControl<HTMLTextAreaElement>('drawer', 'input') ?? genieControl<HTMLTextAreaElement>('workspace', 'input');
     input?.focus();
   }
   return (

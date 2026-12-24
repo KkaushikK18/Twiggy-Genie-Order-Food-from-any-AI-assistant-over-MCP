@@ -1,11 +1,3 @@
-:root {
-  --plum: #251632;
-  --iris: #6432c5;
-  --muted: #625e67;
-  --crimson: #cc1741;
-  --primary: var(--crimson);
-  --nav-height: calc(68px + env(safe-area-inset-bottom));
-}
 .modal-backdrop { backdrop-filter: none; background: rgb(25 14 37 / 43%); }
 .topbar .nav-actions > button { min-height: 42px; font-size: 13px; }
 .search-box input::placeholder, .hero-prompt input::placeholder { color: #70697b; }

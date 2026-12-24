@@ -205,13 +205,23 @@ export function ProfilePanel({ section }: { section?: 'preferences' | 'mcp' }) {
               disabled={remembering}
               onChange={async (e) => {
                 const enabled = e.currentTarget.checked;
+                if (
+                  !enabled &&
+                  !(await confirm({
+                    title: 'Forget your usual?',
+                    body: 'Genie will stop using your earlier orders for suggestions. Turning this back on only learns from orders delivered after that. Order records are kept.',
+                    confirm: 'Turn off and forget',
+                    tone: 'danger',
+                  }))
+                )
+                  return;
                 setRemembering(true);
                 try {
                   await api('chat/memory', {
                     method: 'PATCH',
                     body: { enabled },
                   });
-                  toast(enabled ? 'Genie will remember your usual' : 'Past-order suggestions turned off', 'success');
+                  toast(enabled ? 'Genie will learn your usual from new deliveries' : 'Genie forgot your earlier orders', 'success');
                 } catch (err) {
                   toast((err as Error).message, 'error');
                 } finally {
@@ -221,7 +231,10 @@ export function ProfilePanel({ section }: { section?: 'preferences' | 'mcp' }) {
             />
             Remember my usual from delivered orders
           </label>
-          <small className="muted">Turning this off stops suggestions based on earlier orders. Order records are kept.</small>
+          <small className="muted">
+            Turning this off makes Genie forget earlier orders. If you turn it on again, it learns only from new deliveries. Order records are
+            kept.
+          </small>
         </section>
       )}
       <McpTokens />

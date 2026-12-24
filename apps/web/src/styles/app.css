@@ -1,6 +1,5 @@
 /* Surfaces beyond the v0 homepage, built on the same tokens. */
 :root {
-  --crimson-hover: #be123c;
   --success: #059669;
   --warning: #b45309;
   --genie-soft: #f3eeff;
@@ -387,7 +386,7 @@ code { font-size: 11px; background: var(--stone); padding: 1px 5px; border-radiu
 .timeline li.done::before, .timeline li.current::before { background: var(--success); }
 .timeline .dot { position: relative; z-index: 1; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #fff; border: 2px solid #e4e0d8; color: #fff; transition: background .3s, border-color .3s; }
 .timeline li.done .dot { background: var(--success); border-color: var(--success); }
-.timeline li.current .dot { border-color: var(--crimson); box-shadow: 0 0 0 4px rgb(225 29 72 / 12%); }
+.timeline li.current .dot { border-color: var(--crimson); box-shadow: 0 0 0 4px rgb(204 23 65 / 12%); }
 .timeline li.done, .timeline li.current { color: var(--ink); font-weight: 650; }
 .timeline .cancelled-step .dot { background: var(--crimson); border-color: var(--crimson); }
 .timeline small { color: var(--muted); font-size: 10px; font-weight: 500; min-height: 14px; }

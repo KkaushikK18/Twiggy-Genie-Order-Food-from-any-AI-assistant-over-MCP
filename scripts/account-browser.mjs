@@ -104,6 +104,8 @@ try {
     const was = await memory.isChecked();
     const changed = page.waitForResponse((r) => r.url().endsWith('/api/chat/memory'));
     await memory.click();
+    // Turning memory off forgets earlier orders, so it asks first.
+    if (was) await btn('Turn off and forget').click();
     assert((await changed).ok());
     assert.equal((await (await page.request.get(base + '/api/chat')).json()).memory, !was);
     assert.deepEqual(errors, []);

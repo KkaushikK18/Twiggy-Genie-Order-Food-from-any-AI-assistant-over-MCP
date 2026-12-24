@@ -3,7 +3,14 @@ import { ArrowUp, Mic, Square, Volume2, VolumeX, X } from 'lucide-react';
 import { useApp } from '../../state/AppState.js';
 import { useVoice } from '../../hooks/useVoice.js';
 
-export function Composer({ startVoice = false }: { startVoice?: boolean }) {
+export type GenieSurface = 'workspace' | 'drawer';
+
+/** Finds a composer control by stable data attributes, so styling class renames can't break callers. */
+export function genieControl<T extends HTMLElement>(surface: GenieSurface, part: 'input' | 'mic') {
+  return document.querySelector<T>(`[data-genie-surface="${surface}"] [data-genie-${part}]`);
+}
+
+export function Composer({ startVoice = false, surface }: { startVoice?: boolean; surface: GenieSurface }) {
   const { draft, setDraft, send, genieBusy, issue, setIssue, lang, setLang, speaking, setSpeaking, silence, user } = useApp();
   const voice = useVoice();
   const input = useRef<HTMLTextAreaElement>(null);
@@ -26,7 +33,7 @@ export function Composer({ startVoice = false }: { startVoice?: boolean }) {
   }, [draft]);
   const blocked = genieBusy || voice.listening || voice.transcribing || voice.starting || draft.length > 600 || !draft.trim();
   return (
-    <footer className="composer">
+    <footer className="composer" data-genie-surface={surface}>
       {issue && (
         <div className="composer-alert" role="alert">
           <span>{issue}</span>
@@ -40,6 +47,7 @@ export function Composer({ startVoice = false }: { startVoice?: boolean }) {
           Opening microphone… <button onClick={voice.cancel}>Cancel</button>
         </div>
       )}
+      {/* maxLength only limits typing; drafts set from the hero, voice or a restored session can still be longer. */}
       {draft.length > 600 && <div role="alert">Shorten your message to 600 characters. Nothing has been sent.</div>}
       {voice.listening && !voice.starting && (
         <div className="listening-bar" role="status">
@@ -87,6 +95,7 @@ export function Composer({ startVoice = false }: { startVoice?: boolean }) {
         <textarea
           rows={1}
           ref={input}
+          data-genie-input
           aria-label="Message Genie"
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {
@@ -101,6 +110,7 @@ export function Composer({ startVoice = false }: { startVoice?: boolean }) {
         />
         <button
           type="button"
+          data-genie-mic
           className={voice.listening ? 'mic on' : 'mic'}
           disabled={genieBusy || voice.transcribing}
           aria-label={voice.listening ? 'Stop listening' : 'Voice input'}

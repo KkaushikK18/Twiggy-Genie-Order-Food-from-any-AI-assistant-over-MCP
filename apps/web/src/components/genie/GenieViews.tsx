@@ -201,7 +201,7 @@ function Chat({ drawer = false, voice = false }: { drawer?: boolean; voice?: boo
         </aside>
       )}
       <Conversation compact={drawer} />
-      <Composer startVoice={voice} />
+      <Composer startVoice={voice} surface={drawer ? 'drawer' : 'workspace'} />
     </>
   );
 }
