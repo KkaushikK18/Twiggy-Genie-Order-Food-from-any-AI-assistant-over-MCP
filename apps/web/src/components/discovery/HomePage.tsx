@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ArrowRight, Search, Star, UsersRound } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Plug, Search, Star, UsersRound } from 'lucide-react';
 import type { DiscoverResponse, DiscoverRestaurant } from '@twiggy/contracts';
 import { useApp } from '../../state/AppState.js';
 import { activeCount, EMPTY_FILTERS, useDiscovery, type Sort } from '../../state/discovery.js';
@@ -29,7 +29,7 @@ function PicksSection({ data, loading }: { data: DiscoverResponse | null; loadin
           </span>
           <div>
             <h2 id="picks-heading">Handpicked by Genie</h2>
-            <p>Ranked from your filters, saved preferences, past orders, the time of day and delivery time.</p>
+            <p>Based on your preferences, timing and past orders.</p>
           </div>
         </div>
         <div className="heading-tools">
@@ -53,8 +53,9 @@ function PicksSection({ data, loading }: { data: DiscoverResponse | null; loadin
   );
 }
 
-function Banners() {
-  const { user, open } = useApp();
+type Destination = 'group' | 'genie' | 'mcp';
+
+function Banners({ show }: { show: (target: Destination) => void }) {
   return (
     <section className="feature-grid" aria-label="Order together or with Genie">
       <article className="feature-banner group-banner">
@@ -66,7 +67,7 @@ function Banners() {
             Better together.
           </h2>
           <p>Invite your people and build one bag.</p>
-          <button onClick={() => open(user ? { kind: 'group' } : { kind: 'auth', mode: 'signup' })}>
+          <button onClick={() => show('group')}>
             Start a group order <ArrowRight size={15} />
           </button>
           <div className="avatar-stack" aria-hidden="true">
@@ -94,7 +95,7 @@ function Banners() {
             you’re craving.
           </h2>
           <p>Order in English, Hindi or Hinglish.</p>
-          <button onClick={() => open(user ? { kind: 'genie', voice: true } : { kind: 'auth', mode: 'signup' })}>
+          <button onClick={() => show('genie')}>
             Talk to Genie <ArrowRight size={15} />
           </button>
         </div>
@@ -143,7 +144,9 @@ function RestaurantCard({ r, groupRestaurant }: { r: DiscoverRestaurant; groupRe
         </span>
       </a>
       <div className="restaurant-title">
-        <h3>{r.name}</h3>
+        <h3>
+          <button className="text-link" onClick={() => navigate('/restaurants/' + r.restaurant_id)}>{r.name}</button>
+        </h3>
         <span className="rating" aria-label={`Rated ${r.rating}`}>
           <Star size={13} fill="currentColor" /> {r.rating}
         </span>
@@ -157,14 +160,9 @@ function RestaurantCard({ r, groupRestaurant }: { r: DiscoverRestaurant; groupRe
             <span>{r.distance_km < 10 ? r.distance_km.toFixed(1) : Math.round(r.distance_km)} km</span>
           </>
         )}
-        {eta && (
-          <>
-            <i>·</i>
-            <span>{eta}</span>
-          </>
-        )}
       </div>
       <p className="restaurant-detail">
+        <ArrowRight size={14} />
         {r.matching_dish_count} {r.matching_dish_count === 1 ? 'dish matches' : 'dishes match'} your filters
       </p>
     </article>
@@ -302,58 +300,52 @@ function Collections({ data }: { data: DiscoverResponse | null }) {
   );
 }
 
-export function SignedOutHome() {
-  const { open } = useApp();
-  return (
-    <section className="signed-out" aria-labelledby="signed-out-title">
-      <img src={MASCOT.large} alt="Genie, Twiggy's food assistant" width={180} height={180} />
-      <div>
-        <span className="eyebrow">YOUR FOOD SIDEKICK</span>
-        <h2 id="signed-out-title">See restaurants, prices and delivery times for your city.</h2>
-        <p>Menus are personalised to your city, diet and allergies, so we ask you to sign in first. Every order is simulated and always needs your confirmation.</p>
-        <div className="modal-actions left">
-          <button className="primary-button" onClick={() => open({ kind: 'auth', mode: 'signup' })}>
-            Create account
-          </button>
-          <button className="secondary-button" onClick={() => open({ kind: 'auth', mode: 'login' })}>
-            Sign in
-          </button>
-        </div>
-      </div>
-    </section>
-  );
-}
-
 export function HomePage() {
-  const { user,snapshot,meal } = useApp();
+  const { user, snapshot, meal, open, overlay } = useApp();
+  const [destination, setDestination] = useState<Destination>();
+  function show(target: Destination) {
+    if (user) {
+      open(target === 'mcp' ? { kind: 'profile', section: 'mcp' } :
+        target === 'group' ? { kind: 'group' } : { kind: 'genie', voice: true });
+    } else {
+      setDestination(target);
+      open({ kind: 'auth', mode: 'signup' });
+    }
+  }
+  useEffect(() => {
+    if (!destination || overlay) return;
+    setDestination(undefined);
+    // Return to the requested panel without starting voice capture on login.
+    if (user) open(destination === 'mcp' ? { kind: 'profile', section: 'mcp' } : { kind: destination });
+  }, [destination, overlay, user, open]);
   const { filters } = useDiscovery();
   useImageMaps();
   const reloadKey = user ? JSON.stringify([user.user_id,user.profile,user.address,snapshot?.memory,snapshot?.usual,meal?.match]) : '';
+  const filtered = activeCount(filters) > 0 || !!filters.query || !!filters.cuisine;
   const { data, loading, error, retry } = useDiscover(filters, !!user, reloadKey);
   return (
-    <div className="page-width content" id="home">
-      <Greeting />
-      <CategoryStrip />
-      <FilterBar />
-      {user === null ? (
-        <SignedOutHome />
-      ) : user ? (
-        <>
+    <div className={user ? "page-width content" : "page-width content guest-home"} id="home">
+      <Greeting key={user?.user_id ?? 'guest'} startChat={() => show('genie')} />
+      {user && <>
+          <CategoryStrip />
+          <FilterBar />
+          {filtered && <RestaurantsSection data={data} loading={loading} error={error} retry={retry} />}
           {!error && <PicksSection data={data} loading={loading} />}
-          <Banners />
-          <RestaurantsSection data={data} loading={loading} error={error} retry={retry} />
-          <Collections data={data} />
-        </>
-      ) : (
-        <div className="boot-skeleton" aria-busy="true" aria-label="Loading">
-          <div className="dish-grid">
-            {Array.from({ length: 4 }, (_, i) => (
-              <div key={i} className="dish-card skeleton-card" />
-            ))}
-          </div>
-        </div>
-      )}
-      {user === null && <Banners />}
+        </>}
+      {!user && <div className="guest-intro">
+        <h2>More ways to order</h2>
+        <p>Sign in for your city’s menu. All orders are simulated.</p>
+      </div>}
+      <Banners show={show} />
+      <button className="connect-strip" onClick={() => show('mcp')}>
+        <Plug size={23} />
+        <span><strong>Connect your AI assistant</strong>Use Twiggy’s MCP tools from Cursor, MCP Inspector or another compatible client.</span>
+        <ArrowRight size={20} />
+      </button>
+      {user && <>
+        {!filtered && <RestaurantsSection data={data} loading={loading} error={error} retry={retry} />}
+        <Collections data={data} />
+      </>}
     </div>
   );
 }

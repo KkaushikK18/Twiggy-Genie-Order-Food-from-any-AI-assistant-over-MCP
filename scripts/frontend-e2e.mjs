@@ -55,9 +55,12 @@ try {
     await dialog.locator('[name=name]').fill('Ravi');
     await dialog.locator('[name=email]').fill(crypto.randomUUID() + '@example.com');
     await dialog.locator('[name=password]').fill('correct horse battery');
+    await dialog.getByRole('button', { name: 'Continue' }).click();
     await dialog.locator('[name=city]').selectOption('Mumbai');
-    await dialog.locator('[name=diet]').selectOption('jain');
+    await dialog.getByRole('button', { name: 'Continue' }).click();
+    await dialog.getByLabel('Jain').check();
     await dialog.getByLabel('Dairy').check();
+    await dialog.getByRole('button', { name: 'Continue' }).click();
     await dialog.getByRole('button', { name: 'Create account' }).click();
     await page.getByText('What are we craving, Ravi?').waitFor();
     await page.reload();
@@ -96,9 +99,9 @@ try {
     // Saved veg diet cannot be switched off from the chip
     const veg = page.getByRole('button', { name: /Veg only/ });
     assert.equal(await veg.getAttribute('aria-disabled'), 'true');
-    await page.getByRole('button', { name: 'Biryani' }).click();
+    await page.getByRole('button', { name: 'Biryani', exact: true }).click();
     await page.getByRole('heading', { name: 'Biryani near you' }).waitFor();
-    assert.equal(await page.getByRole('button', { name: 'Biryani' }).getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.getByRole('button', { name: 'Biryani', exact: true }).getAttribute('aria-pressed'), 'true');
     pass(`8 real categories, local dish photos, combined filters hold per dish (${all.picks.length} picks, ${all.restaurants.length} restaurants), saved diet locked`);
     await page.context().close();
   }

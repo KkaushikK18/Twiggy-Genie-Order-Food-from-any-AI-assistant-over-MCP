@@ -92,7 +92,7 @@ try {
   assert.ok(preview.review);
   await post('auth/logout', {});
   await page.reload();
-  await page.locator('.signed-out').waitFor();
+  await page.locator('.guest-home').waitFor();
   await page.locator('.search-box input').first().fill('yes');
   await page.locator('.result-main').first().click();
   await page.getByText('Already registered? Sign in').click();

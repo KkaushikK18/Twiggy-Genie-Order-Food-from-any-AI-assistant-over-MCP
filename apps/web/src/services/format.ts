@@ -1,3 +1,5 @@
+import type { CartView } from '@twiggy/contracts';
+
 export const CITIES = ['Bengaluru', 'Mumbai', 'Delhi', 'Hyderabad', 'Chennai', 'Pune'] as const;
 
 export const DIETS: Record<string, string> = {
@@ -89,3 +91,15 @@ export function initials(name: string): string {
 }
 
 export const baseDishName = (name: string) => name.replace(/\s+\((Regular|Large|Special|Combo)\)$/i, '').trim();
+
+/** Show only server-confirmed order constraints, separately from saved preferences. */
+export function bagLimits(limits?: CartView['constraints']) {
+  return limits
+    ? [
+        limits.diet && DIETS[limits.diet],
+        ...limits.exclude_allergens.map((a) => 'No ' + allergenLabel(a).toLowerCase()),
+        limits.max_total !== null && (limits.max_total_exclusive ? 'Under ' : 'Up to ') + rupees(limits.max_total),
+        limits.max_eta_minutes !== null && 'Within ' + limits.max_eta_minutes + ' min',
+      ].filter((label): label is string => !!label)
+    : [];
+}

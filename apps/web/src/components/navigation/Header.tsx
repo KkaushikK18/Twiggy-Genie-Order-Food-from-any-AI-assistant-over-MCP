@@ -6,6 +6,7 @@ import { CITIES, rupees } from '../../services/format.js';
 import { MASCOT } from '../../services/images.js';
 import { navigate } from '../../services/router.js';
 import { SearchBox } from './SearchBox.js';
+import { genieControl } from '../genie/Composer.js';
 
 function usePopover() {
   const [open, setOpen] = useState(false);
@@ -138,7 +139,7 @@ export function Header({ compact = false }: { compact?: boolean }) {
   const { user, cart, open, group } = useApp();
   const count = cart?.item_count ?? 0;
   return (
-    <header className={`topbar ${compact ? 'compact' : ''}`}>
+    <header className={`topbar ${user ? 'authenticated' : 'guest-header'} ${compact ? 'compact' : ''}`}>
       <div className="topbar-inner page-width">
         <a
           href="/"
@@ -156,7 +157,7 @@ export function Header({ compact = false }: { compact?: boolean }) {
         <nav className="nav-actions" aria-label="Main actions">
           {user ? (
             <>
-              <button className="ask-genie" onClick={() => open({ kind: 'genie' })} aria-label="Ask Genie">
+              <button className="ask-genie" onClick={() => (compact ? genieControl<HTMLTextAreaElement>('workspace', 'input')?.focus() : open({ kind: 'genie' }))} aria-label="Ask Genie">
                 <span className="genie-mark">
                   <img src={MASCOT.small} alt="" width={30} height={30} />
                 </span>

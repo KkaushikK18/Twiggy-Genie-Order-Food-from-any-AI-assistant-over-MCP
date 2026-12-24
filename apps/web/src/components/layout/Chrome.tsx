@@ -1,5 +1,4 @@
-import { useEffect, useState } from 'react';
-import { X } from 'lucide-react';
+import { House, ReceiptText, Search, ShoppingBag } from 'lucide-react';
 import { useApp } from '../../state/AppState.js';
 import { MASCOT } from '../../services/images.js';
 import { navigate } from '../../services/router.js';
@@ -38,46 +37,44 @@ export function Footer() {
           <button onClick={need(() => navigate('/orders'))}>My orders</button>
           <button onClick={need(() => open({ kind: 'profile', section: 'preferences' }))}>Preferences</button>
         </nav>
-        <span className="footer-note">{user?.address?.city ? `Made for ${user.address.city}, with appetite.` : 'Made for six Indian cities, with appetite.'}</span>
+        <span className="footer-note">
+          {user?.address?.city ? `Made for ${user.address.city}, with appetite.` : 'Made for six Indian cities, with appetite.'}
+        </span>
       </div>
     </footer>
   );
 }
 
-/** One unobtrusive, dismissible greeting per browser session. */
-export function FloatingGenie() {
-  const { open, user } = useApp();
-  const [hint, setHint] = useState(false);
-  useEffect(() => {
-    if (!user || sessionStorage.getItem('twiggy-genie-hint')) return;
-    const t = window.setTimeout(() => setHint(true), 2500);
-    return () => window.clearTimeout(t);
-  }, [user]);
-  const dismiss = () => {
-    sessionStorage.setItem('twiggy-genie-hint', '1');
-    setHint(false);
-  };
+export function MobileNav({ route }: { route: string }) {
+  const { cart, open } = useApp();
   return (
-    <div className="floating-genie-wrap">
-      {hint && (
-        <div className="genie-hint" role="status">
-          <span>Need help choosing? Ask me in English, Hindi or Hinglish.</span>
-          <button aria-label="Dismiss Genie tip" onClick={dismiss}>
-            <X size={13} />
-          </button>
-        </div>
-      )}
+    <nav className="bottom-nav" aria-label="Quick navigation">
       <button
-        className="floating-genie"
+        aria-current={route === 'home' ? 'page' : undefined}
         onClick={() => {
-          dismiss();
-          open(user ? { kind: 'genie' } : { kind: 'auth', mode: 'signup' });
+          if (route !== 'home') navigate('/');
+          else window.scrollTo(0, 0);
         }}
-        aria-label="Ask Genie for food help"
       >
-        <img src={MASCOT.medium} alt="" width={68} height={68} />
-        <span className="genie-tooltip">Need help choosing?</span>
+        <House />
+        Home
       </button>
-    </div>
+      <button onClick={() => document.querySelector<HTMLInputElement>('.search-box input')?.focus()}>
+        <Search />
+        Search
+      </button>
+      <button className="nav-genie" aria-label="Ask Genie" onClick={() => open({ kind: 'genie' })}>
+        <img src={MASCOT.small} alt="" />
+        Genie
+      </button>
+      <button aria-label={'Open bag, ' + (cart?.item_count ?? 0) + ' items'} onClick={() => open({ kind: 'cart' })}>
+        <ShoppingBag />
+        Bag{cart?.item_count ? <b>{cart.item_count}</b> : null}
+      </button>
+      <button aria-current={route === 'order' || route === 'orders' ? 'page' : undefined} onClick={() => navigate('/orders')}>
+        <ReceiptText />
+        Orders
+      </button>
+    </nav>
   );
 }

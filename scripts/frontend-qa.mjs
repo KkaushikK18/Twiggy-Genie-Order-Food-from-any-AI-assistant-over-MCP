@@ -79,7 +79,7 @@ try {
     const c = await browser.newContext({ viewport: { width: 1366, height: 900 } });
     const p = await c.newPage();
     await p.goto(base);
-    await p.locator('.signed-out').waitFor();
+    await p.locator('.guest-home').waitFor();
     await shot(p, 'desktop-signed-out');
     await p.getByRole('button', { name: 'Sign in' }).first().click();
     await p.getByRole('dialog', { name: 'Account' }).waitFor();
@@ -100,7 +100,7 @@ try {
         await p.locator('.cart-panel .cart-item').first().waitFor();
         await shot(p, 'mobile-390-cart');
         await p.getByRole('button', { name: 'Close bag' }).click();
-        await p.getByRole('button', { name: 'Ask Genie for food help' }).click({ force: true });
+        await p.getByRole('button', { name: 'Ask Genie', exact: true }).click();
         await p.locator('.genie-drawer').waitFor();
         await shot(p, 'mobile-390-genie');
       }

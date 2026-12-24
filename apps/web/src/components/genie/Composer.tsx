@@ -1,24 +1,39 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useLayoutEffect } from 'react';
 import { ArrowUp, Mic, Square, Volume2, VolumeX, X } from 'lucide-react';
 import { useApp } from '../../state/AppState.js';
 import { useVoice } from '../../hooks/useVoice.js';
 
-export function Composer({ startVoice = false }: { startVoice?: boolean }) {
+export type GenieSurface = 'workspace' | 'drawer';
+
+/** Finds a composer control by stable data attributes, so styling class renames can't break callers. */
+export function genieControl<T extends HTMLElement>(surface: GenieSurface, part: 'input' | 'mic') {
+  return document.querySelector<T>(`[data-genie-surface="${surface}"] [data-genie-${part}]`);
+}
+
+export function Composer({ startVoice = false, surface }: { startVoice?: boolean; surface: GenieSurface }) {
   const { draft, setDraft, send, genieBusy, issue, setIssue, lang, setLang, speaking, setSpeaking, silence, user } = useApp();
   const voice = useVoice();
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
   const started = useRef(false);
 
   useEffect(() => {
     if (startVoice && !started.current) {
       started.current = true;
       voice.toggle();
-    } else input.current?.focus({ preventScroll: true });
+    } else if (window.matchMedia('(pointer:fine)').matches) input.current?.focus({ preventScroll: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useLayoutEffect(() => {
+    const el = input.current;
+    if (el) {
+      el.style.height = 'auto';
+      el.style.height = Math.min(el.scrollHeight, 108) + 'px';
+    }
+  }, [draft]);
+  const blocked = genieBusy || voice.listening || voice.transcribing || voice.starting || draft.length > 600 || !draft.trim();
   return (
-    <footer className="composer">
+    <footer className="composer" data-genie-surface={surface}>
       {issue && (
         <div className="composer-alert" role="alert">
           <span>{issue}</span>
@@ -27,8 +42,13 @@ export function Composer({ startVoice = false }: { startVoice?: boolean }) {
           </button>
         </div>
       )}
-      {voice.starting && <div role="status">Opening microphone… <button onClick={voice.cancel}>Cancel</button></div>}
-      {draft.length>600 && <div role="alert">Shorten your message to 600 characters. Nothing has been sent.</div>}
+      {voice.starting && (
+        <div role="status">
+          Opening microphone… <button onClick={voice.cancel}>Cancel</button>
+        </div>
+      )}
+      {/* maxLength only limits typing; drafts set from the hero, voice or a restored session can still be longer. */}
+      {draft.length > 600 && <div role="alert">Shorten your message to 600 characters. Nothing has been sent.</div>}
       {voice.listening && !voice.starting && (
         <div className="listening-bar" role="status">
           <span className="wave" aria-hidden="true">
@@ -37,7 +57,9 @@ export function Composer({ startVoice = false }: { startVoice?: boolean }) {
             <i />
             <i />
           </span>
-          <span className="listening">{voice.transcribing ? 'Transcribing…' : voice.interim ? `“${voice.interim}”` : 'Listening… speak now'}</span>
+          <span className="listening">
+            {voice.transcribing ? 'Transcribing…' : voice.interim ? `“${voice.interim}”` : 'Listening… speak now'}
+          </span>
           <small>Speech may be processed online. Review the text before sending.</small>
           <button onClick={voice.cancel}>Cancel</button>
         </div>
@@ -67,20 +89,28 @@ export function Composer({ startVoice = false }: { startVoice?: boolean }) {
         className="compose"
         onSubmit={(e) => {
           e.preventDefault();
-          if (draft.length<=600 && !voice.listening && !voice.transcribing) void send(draft);
+          if (!blocked) void send(draft);
         }}
       >
-        <input
+        <textarea
+          rows={1}
           ref={input}
+          data-genie-input
           aria-label="Message Genie"
-          onKeyDown={e=>{if(e.nativeEvent.isComposing && e.key==='Enter')e.preventDefault()}}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {
+              e.preventDefault();
+              e.currentTarget.form?.requestSubmit();
+            }
+          }}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           maxLength={600}
-          placeholder={voice.listening ? 'Listening…' : 'Ask Genie for a dish, budget or delivery time…'}
+          placeholder={voice.listening ? 'Listening…' : 'Ask Genie…'}
         />
         <button
           type="button"
+          data-genie-mic
           className={voice.listening ? 'mic on' : 'mic'}
           disabled={genieBusy || voice.transcribing}
           aria-label={voice.listening ? 'Stop listening' : 'Voice input'}
@@ -89,11 +119,13 @@ export function Composer({ startVoice = false }: { startVoice?: boolean }) {
         >
           {voice.listening ? <Square size={15} /> : <Mic size={16} />}
         </button>
-        <button className="send" aria-label="Send" disabled={genieBusy || voice.listening || voice.transcribing || draft.length>600 || !draft.trim()}>
+        <button className="send" aria-label="Send" disabled={blocked}>
           <ArrowUp size={17} />
         </button>
       </form>
-      <small className="composer-note">Simulated orders · Genie always asks before placing an order</small>
+      <small className="composer-note">
+        {draft.length >= 500 ? draft.length + '/600 · ' : ''}Simulated orders · You confirm before checkout
+      </small>
     </footer>
   );
 }
