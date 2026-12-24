@@ -20,7 +20,7 @@ describe('Genie language boundaries', () => {
       vi.stubGlobal('fetch', vi.fn().mockRejectedValue(Object.assign(new Error(), { name: 'TimeoutError' })));
       const emit = vi.fn();
       const intent = await interpret('show me dosa under 300', {}, emit);
-      expect(timeout.mock.calls).toEqual([[4000], [3000]]);
+      expect(timeout.mock.calls).toEqual([[8000], [4000]]);
       expect(emit).toHaveBeenCalledWith('model.fallback', expect.objectContaining({ reason: 'TimeoutError' }));
       expect(intent).toMatchObject({
         action: 'browse',
