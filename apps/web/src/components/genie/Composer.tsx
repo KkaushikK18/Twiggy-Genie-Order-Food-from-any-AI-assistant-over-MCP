@@ -11,7 +11,9 @@ export function genieControl<T extends HTMLElement>(surface: GenieSurface, part:
 }
 
 export function Composer({ startVoice = false, surface }: { startVoice?: boolean; surface: GenieSurface }) {
-  const { draft, setDraft, send, genieBusy, issue, setIssue, lang, setLang, speaking, setSpeaking, silence, user } = useApp();
+  const { draft, setDraft, send, genieBusy, issue, setIssue, lang, setLang, speaking, setSpeaking, silence, user, snapshot } = useApp();
+  // send() cannot run before the conversation has loaded; it would only keep the text as a draft.
+  const loading = !snapshot;
   const voice = useVoice();
   const input = useRef<HTMLTextAreaElement>(null);
   const started = useRef(false);
@@ -31,7 +33,7 @@ export function Composer({ startVoice = false, surface }: { startVoice?: boolean
       el.style.height = Math.min(el.scrollHeight, 108) + 'px';
     }
   }, [draft]);
-  const blocked = genieBusy || voice.listening || voice.transcribing || voice.starting || draft.length > 600 || !draft.trim();
+  const blocked = loading || genieBusy || voice.listening || voice.transcribing || voice.starting || draft.length > 600 || !draft.trim();
   return (
     <footer className="composer" data-genie-surface={surface}>
       {issue && (
@@ -106,7 +108,7 @@ export function Composer({ startVoice = false, surface }: { startVoice?: boolean
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           maxLength={600}
-          placeholder={voice.listening ? 'Listening…' : 'Ask Genie…'}
+          placeholder={voice.listening ? 'Listening…' : loading ? 'Loading your chat…' : 'Ask Genie…'}
         />
         <button
           type="button"
