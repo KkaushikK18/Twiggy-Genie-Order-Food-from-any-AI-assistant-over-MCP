@@ -36,6 +36,7 @@ export function Footer() {
           <button onClick={need(() => navigate('/genie'))}>Chat with Genie</button>
           <button onClick={need(() => navigate('/orders'))}>My orders</button>
           <button onClick={need(() => open({ kind: 'profile', section: 'preferences' }))}>Preferences</button>
+          <button onClick={need(() => navigate('/connect'))}>Connect an AI assistant</button>
         </nav>
         <span className="footer-note">
           {user?.address?.city ? `Made for ${user.address.city}, with appetite.` : 'Made for six Indian cities, with appetite.'}
@@ -46,7 +47,8 @@ export function Footer() {
 }
 
 export function MobileNav({ route }: { route: string }) {
-  const { cart, open } = useApp();
+  const { cart, open, orders } = useApp();
+  const live = orders.some((o) => o.status !== 'DELIVERED' && o.status !== 'CANCELLED');
   return (
     <nav className="bottom-nav" aria-label="Quick navigation">
       <button
@@ -74,6 +76,8 @@ export function MobileNav({ route }: { route: string }) {
       <button aria-current={route === 'order' || route === 'orders' ? 'page' : undefined} onClick={() => navigate('/orders')}>
         <ReceiptText />
         Orders
+        {live && <i className="nav-live" aria-hidden="true" />}
+        {live && <span className="sr-only">, an order is in progress</span>}
       </button>
     </nav>
   );

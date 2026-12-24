@@ -196,6 +196,8 @@ export async function groupView(ctx: CommerceContext, userId: string, menu = fal
       host,
       locked: g.locked,
       status,
+      /** Only the host placed the order and can open its tracker. */
+      order_id: host ? (g.orderId ?? null) : null,
       expires: g.inviteDigest ? g.expires : null,
       items,
       options,
