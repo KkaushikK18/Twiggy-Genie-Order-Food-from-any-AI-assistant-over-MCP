@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react';
-import { Check, Copy, Crown, Link2, Lock, Minus, Plus, ShoppingBag, Trash2, Unlock, UsersRound, X } from 'lucide-react';
+import { Check, Copy, Crown, Link2, Lock, Minus, Plus, Share2, ShoppingBag, Trash2, Unlock, UsersRound, X } from 'lucide-react';
 import { useApp } from '../../state/AppState.js';
+import { navigate } from '../../services/router.js';
 import { rupees, STATUS_LABEL } from '../../services/format.js';
 import { Sheet } from '../shared/Overlay.js';
 import { DishPhoto, Spinner } from '../shared/bits.js';
 
 const TINTS = ['#fde2e4', '#e9e3fb', '#dff3ea', '#fdf0d5', '#e2eefb', '#f8e1f0'];
+const STAGES = ['Invite friends', 'Add dishes', 'Host reviews', 'Order placed'];
 
 /**
  * Shared group cart, using the existing /api/group actions. The server enforces
@@ -52,6 +54,8 @@ export function GroupPanel() {
   const openCart = g && !g.locked && !g.status;
   // The group and chat snapshots arrive from separate reads during a lock.
   const reviewReady = g && !genieBusy && snapshot?.cart.cart_id === g.id && snapshot.cart.version === g.version;
+  const stage = !g ? 0 : g.status ? 3 : g.locked ? 2 : g.items.length || g.people.length > 1 ? 1 : 0;
+  const canShare = typeof navigator.share === 'function';
   const tint = (alias: string) => TINTS[(g?.people.findIndex((p) => p.alias === alias) ?? 0) % TINTS.length];
 
   return (
@@ -108,6 +112,34 @@ export function GroupPanel() {
                 {g.restaurant ?? 'The first dish sets the restaurant'} · {g.people.length} at the table
               </small>
             </section>
+            {g.budget !== null && !g.status && (
+              <progress className="party-budget" aria-label="Group budget used" max={g.budget} value={Math.min(g.total, g.budget)} />
+            )}
+            <ol className="party-steps" aria-label="Group order progress">
+              {STAGES.map((s, i) => (
+                <li key={s} className={i < stage ? 'done' : i === stage ? 'current' : ''} aria-current={i === stage ? 'step' : undefined}>
+                  <span aria-hidden="true">{i < stage ? <Check size={11} /> : i + 1}</span>
+                  {s}
+                </li>
+              ))}
+            </ol>
+            {g.status && (
+              <div className="party-placed" role="status">
+                <strong>{g.host ? 'Your group order is placed.' : 'The host placed the group order.'}</strong>
+                <span>{g.host ? 'Track the delivery from your orders.' : 'The host can track the delivery. Your personal bag is unchanged.'}</span>
+                {g.host && g.order_id && (
+                  <button
+                    className="primary-button small"
+                    onClick={() => {
+                      close();
+                      navigate('/orders/' + g.order_id);
+                    }}
+                  >
+                    Track group order
+                  </button>
+                )}
+              </div>
+            )}
             {g.blocked && !g.status && (
               <p role="alert" className="note blocked">
                 Some items no longer meet the group’s food rules. Remove them before checkout.
@@ -212,6 +244,17 @@ export function GroupPanel() {
                   {copied ? <Check size={14} /> : <Copy size={14} />}
                   {copied ? 'Copied' : 'Copy link'}
                 </button>
+                {canShare && (
+                  <button
+                    onClick={() =>
+                      void navigator
+                        .share({ title: 'Join my Twiggy group order', text: 'Add your dishes to our Twiggy bag.', url: link })
+                        .catch((e: Error) => e.name !== 'AbortError' && setError('Sharing failed. Copy the link instead.'))
+                    }
+                  >
+                    <Share2 size={14} /> Share
+                  </button>
+                )}
               </div>
             )}
             {g.host && openCart && g.expires && (

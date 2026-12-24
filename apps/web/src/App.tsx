@@ -13,6 +13,7 @@ import { CartDrawer } from './components/cart/CartDrawer.js';
 import { GenieDrawer, GenieWorkspace } from './components/genie/GenieViews.js';
 import { GroupPanel } from './components/groups/GroupPanel.js';
 import { OrdersPage, OrderTracker } from './components/orders/Orders.js';
+import { ConnectPage } from './components/connect/ConnectPage.js';
 import { AuthDialog, ProfilePanel } from './components/account/Account.js';
 import { ConfirmDialog, Toasts } from './components/shared/Feedback.js';
 import { MASCOT } from './services/images.js';
@@ -64,7 +65,7 @@ function Shell() {
     void loadImageMaps();
   }, []);
   useEffect(() => {
-    const titles: Record<string, string> = { home: 'Twiggy · Dinner, sorted.', genie: 'Genie · Twiggy', orders: 'My orders · Twiggy', order: 'Order tracking · Twiggy', restaurant: 'Menu · Twiggy' };
+    const titles: Record<string, string> = { home: 'Twiggy · Dinner, sorted.', genie: 'Genie · Twiggy', orders: 'My orders · Twiggy', order: 'Order tracking · Twiggy', restaurant: 'Menu · Twiggy', connect: 'Connect an AI assistant · Twiggy' };
     document.title = titles[route.name] ?? 'Twiggy';
   }, [route]);
   const needsUser = route.name !== 'home';
@@ -91,6 +92,8 @@ function Shell() {
           user && <OrdersPage />
         ) : route.name === 'order' ? (
           user && <OrderTracker key={route.id} id={route.id} />
+        ) : route.name === 'connect' ? (
+          user && <ConnectPage />
         ) : (
           <HomePage />
         )}

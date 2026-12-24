@@ -36,6 +36,7 @@
     "test:genie-ui": "node scripts/genie-browser.mjs",
     "test:account": "node scripts/account-browser.mjs",
     "test:home": "node scripts/home-browser.mjs",
+    "test:phase-e": "node scripts/phase-e-browser.mjs",
     "test:e2e": "node scripts/frontend-e2e.mjs",
     "qa:screens": "node scripts/frontend-qa.mjs",
     "verify:ready": "tsx scripts/verify-ready.ts",

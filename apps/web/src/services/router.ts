@@ -5,7 +5,8 @@ export type Route =
   | { name: 'restaurant'; id: string }
   | { name: 'genie' }
   | { name: 'orders' }
-  | { name: 'order'; id: string };
+  | { name: 'order'; id: string }
+  | { name: 'connect' };
 
 export function parseRoute(path: string): Route {
   const r = /^\/restaurants\/([A-Za-z0-9]{1,20})\/?$/.exec(path);
@@ -14,6 +15,7 @@ export function parseRoute(path: string): Route {
   if (o) return { name: 'order', id: o[1] };
   if (/^\/orders\/?$/.test(path)) return { name: 'orders' };
   if (/^\/genie\/?$/.test(path)) return { name: 'genie' };
+  if (/^\/connect\/?$/.test(path)) return { name: 'connect' };
   return { name: 'home' };
 }
 

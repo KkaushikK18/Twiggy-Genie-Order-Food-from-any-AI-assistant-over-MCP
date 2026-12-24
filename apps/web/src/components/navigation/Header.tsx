@@ -127,7 +127,7 @@ function ProfileMenu() {
           {item('Food preferences', <SlidersHorizontal size={15} />, () => open({ kind: 'profile', section: 'preferences' }))}
           {item('My orders', <History size={15} />, () => navigate('/orders'))}
           {item('Group orders', <UsersRound size={15} />, () => open({ kind: 'group' }))}
-          {item('MCP connection', <KeyRound size={15} />, () => open({ kind: 'profile', section: 'mcp' }))}
+          {item('MCP connection', <KeyRound size={15} />, () => navigate('/connect'))}
           {item('Sign out', <LogOut size={15} />, () => void signOut())}
         </div>
       )}

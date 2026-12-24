@@ -7,6 +7,7 @@ import './styles/home.css';
 import './styles/account.css';
 import './styles/genie.css';
 import './styles/commerce.css';
+import './styles/tracking.css';
 import { App } from './App.js';
 
 createRoot(document.getElementById('root')!).render(<App />);

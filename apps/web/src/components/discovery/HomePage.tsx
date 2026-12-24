@@ -11,6 +11,7 @@ import { DishCard } from '../dishes/DishCard.js';
 import { DishPhoto, EmptyState, ErrorState, RestaurantPhoto } from '../shared/bits.js';
 import { CategoryStrip, FilterBar, SortSelect } from './Filters.js';
 import { Greeting } from './Greeting.js';
+import { MomentBar, OrderAgainRail } from './Personal.js';
 
 function PicksSection({ data, loading }: { data: DiscoverResponse | null; loading: boolean }) {
   const { askGenie, user } = useApp();
@@ -305,8 +306,8 @@ export function HomePage() {
   const [destination, setDestination] = useState<Destination>();
   function show(target: Destination) {
     if (user) {
-      open(target === 'mcp' ? { kind: 'profile', section: 'mcp' } :
-        target === 'group' ? { kind: 'group' } : { kind: 'genie', voice: true });
+      if (target === 'mcp') navigate('/connect');
+      else open(target === 'group' ? { kind: 'group' } : { kind: 'genie', voice: true });
     } else {
       setDestination(target);
       open({ kind: 'auth', mode: 'signup' });
@@ -316,7 +317,10 @@ export function HomePage() {
     if (!destination || overlay) return;
     setDestination(undefined);
     // Return to the requested panel without starting voice capture on login.
-    if (user) open(destination === 'mcp' ? { kind: 'profile', section: 'mcp' } : { kind: destination });
+    if (user) {
+      if (destination === 'mcp') navigate('/connect');
+      else open({ kind: destination });
+    }
   }, [destination, overlay, user, open]);
   const { filters } = useDiscovery();
   useImageMaps();
@@ -330,7 +334,9 @@ export function HomePage() {
           <CategoryStrip />
           <FilterBar />
           {filtered && <RestaurantsSection data={data} loading={loading} error={error} retry={retry} />}
+          {!filtered && <MomentBar />}
           {!error && <PicksSection data={data} loading={loading} />}
+          {!filtered && <OrderAgainRail />}
         </>}
       {!user && <div className="guest-intro">
         <h2>More ways to order</h2>

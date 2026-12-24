@@ -1,122 +1,20 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Check, Copy, KeyRound, LogOut, Trash2 } from 'lucide-react';
+import { ChevronRight, KeyRound, LogOut } from 'lucide-react';
 import { useApp, type User } from '../../state/AppState.js';
 import { api } from '../../services/api.js';
+import { navigate } from '../../services/router.js';
 import { CloseButton, Sheet } from '../shared/Overlay.js';
 import { Delivery, Food, address, usePreferences } from './Preferences.js';
 export { AuthDialog } from './AuthDialog.js';
 
-type Token = {
-  id: string;
-  label: string;
-  expiresAt: string;
-  revokedAt: string | null;
-  lastUsedAt: string | null;
-  createdAt: string;
-};
-
-function McpTokens() {
-  const { toast, confirm } = useApp();
-  const [tokens, setTokens] = useState<Token[] | null>(null);
-  const [fresh, setFresh] = useState('');
-  const [copied, setCopied] = useState(false);
-  const load = () =>
-    api<{ tokens: Token[] }>('tokens')
-      .then((r) => setTokens(r.tokens.filter((t) => !t.revokedAt && t.label !== 'genie-turn' && new Date(t.expiresAt) > new Date())))
-      .catch((e) => toast((e as Error).message, 'error'));
-  useEffect(() => {
-    void load();
-  }, []);
-  return (
-    <section className="profile-section" aria-labelledby="mcp-heading">
-      <h3 id="mcp-heading">
-        <KeyRound size={16} /> MCP connection
-      </h3>
-      <p className="muted small">
-        Connect Claude, Cursor or MCP Inspector to <code>{location.origin}/mcp</code> with a bearer token. Tokens act as you and expire in 30
-        days. They are shown once.
-      </p>
-      {fresh && (
-        <div className="invite">
-          <input aria-label="New MCP token" readOnly value={fresh} onFocus={(e) => e.target.select()} />
-          <button
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(fresh);
-                setCopied(true);
-              } catch {
-                toast('Select and copy the token manually.', 'error');
-              }
-            }}
-          >
-            {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? 'Copied' : 'Copy'}
-          </button>
-        </div>
-      )}
-      <button
-        className="secondary-button"
-        onClick={async () => {
-          try {
-            const r = await api<{ token: string }>('tokens', {
-              body: { label: 'MCP client' },
-            });
-            setFresh(r.token);
-            setCopied(false);
-            void load();
-          } catch (e) {
-            toast((e as Error).message, 'error');
-          }
-        }}
-      >
-        Create token
-      </button>
-      {tokens && tokens.length > 0 && (
-        <ul className="token-list">
-          {tokens.map((t) => (
-            <li key={t.id}>
-              <span>
-                {t.label}
-                <small>
-                  Created {new Date(t.createdAt).toLocaleDateString('en-IN')} ·{' '}
-                  {t.lastUsedAt ? 'used ' + new Date(t.lastUsedAt).toLocaleDateString('en-IN') : 'never used'}
-                </small>
-              </span>
-              <button
-                className="text-link danger small"
-                aria-label={`Revoke ${t.label}`}
-                onClick={async () => {
-                  if (
-                    !(await confirm({
-                      title: 'Revoke this token?',
-                      body: 'Clients using it lose access immediately.',
-                      confirm: 'Revoke',
-                      tone: 'danger',
-                    }))
-                  )
-                    return;
-                  await api('tokens/' + t.id, { method: 'DELETE' }).catch((e) => toast((e as Error).message, 'error'));
-                  setFresh('');
-                  void load();
-                }}
-              >
-                <Trash2 size={13} /> Revoke
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-export function ProfilePanel({ section }: { section?: 'preferences' | 'mcp' }) {
+export function ProfilePanel({ section }: { section?: 'preferences' }) {
   const { user, close, updateUser, toast, snapshot, refresh, signOut, cart, confirm } = useApp();
   const p = usePreferences(user ?? undefined);
   const [remembering, setRemembering] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
-    if (section) document.getElementById(section === 'mcp' ? 'mcp-heading' : 'prefs-heading')?.scrollIntoView();
+    if (section) document.getElementById('prefs-heading')?.scrollIntoView();
   }, [section]);
   useEffect(() => {
     if (error) document.getElementById('profile-error')?.focus();
@@ -237,7 +135,22 @@ export function ProfilePanel({ section }: { section?: 'preferences' | 'mcp' }) {
           </small>
         </section>
       )}
-      <McpTokens />
+      <section className="profile-section">
+        <button
+          className="profile-link"
+          onClick={() => {
+            close();
+            navigate('/connect');
+          }}
+        >
+          <KeyRound size={16} />
+          <span>
+            <strong>MCP connection centre</strong>
+            <small>Tokens and setup for Cursor, VS Code, Claude and other assistants</small>
+          </span>
+          <ChevronRight size={16} />
+        </button>
+      </section>
       <button className="text-link danger" onClick={() => void signOut()}>
         <LogOut size={14} /> Sign out
       </button>

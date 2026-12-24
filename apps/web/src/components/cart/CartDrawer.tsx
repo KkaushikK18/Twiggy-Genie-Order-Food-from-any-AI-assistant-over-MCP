@@ -9,7 +9,7 @@ import { DietMark, DishPhoto, Spinner } from '../shared/bits.js';
 import { CloseButton, Sheet } from '../shared/Overlay.js';
 
 export function CartDrawer() {
-  const { cart, user, snapshot, close, open, send, genieBusy, group, mutate, confirm, toast, lastOrder, clearLastOrder, live } = useApp();
+  const { cart, user, snapshot, close, open, send, genieBusy, group, mutate, confirm, toast, lastOrder, clearLastOrder, live, orders } = useApp();
   const review = snapshot?.review;
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -17,6 +17,7 @@ export function CartDrawer() {
     if (panel) panel.scrollTop = 0;
   }, [review?.expires_at, review?.second, lastOrder?.order_id]);
   const active = bagLimits(cart?.constraints);
+  const placed = lastOrder ? orders.find((o) => o.order_id === lastOrder.order_id) : undefined;
   const count = cart?.item_count ?? 0;
   const hostUnlocked = !!group?.host && !group.status && !group.locked;
   const owner = (lineId: string) => {
@@ -55,7 +56,11 @@ export function CartDrawer() {
           <CircleCheck size={20} />
           <div>
             <strong>Order placed · {rupees(lastOrder.total)}</strong>
-            <small>{lastOrder.order_id} · simulated delivery</small>
+            <small>
+              {placed ? placed.restaurant.name + ' · ' : ''}
+              {lastOrder.order_id} · simulated delivery
+            </small>
+            <small>Live tracking is ready. You can close this and keep browsing.</small>
           </div>
           <button
             className="primary-button small"

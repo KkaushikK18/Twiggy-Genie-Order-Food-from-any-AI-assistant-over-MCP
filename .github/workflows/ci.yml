@@ -69,3 +69,9 @@ jobs:
           npm run test:e2e
           npm run test:day3
           npm run test:stability
+          # Phase E needs orders to reach DELIVERED quickly, so restart with a fast simulator.
+          kill "$server"
+          wait "$server" || true
+          trap - EXIT
+          SIMULATOR_OFFSETS_SECONDS=4,8,12,16 SIMULATOR_TICK_MS=500 start_server
+          npm run test:phase-e

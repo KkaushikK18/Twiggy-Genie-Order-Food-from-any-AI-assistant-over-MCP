@@ -33,7 +33,7 @@ export type Overlay =
   | { kind: 'genie'; voice?: boolean }
   | { kind: 'group' }
   | { kind: 'auth'; mode: 'login' | 'signup' }
-  | { kind: 'profile'; section?: 'preferences' | 'mcp' }
+  | { kind: 'profile'; section?: 'preferences' }
   | { kind: 'dish'; dish: DishSummary; restaurantName?: string }
   | { kind: 'filters' }
   | null;
