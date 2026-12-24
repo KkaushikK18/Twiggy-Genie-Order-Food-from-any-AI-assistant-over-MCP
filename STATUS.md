@@ -1,6 +1,16 @@
 # STATUS
 
-Last updated 2026-12-22. [Render service](https://twiggy-genie-f7qw.onrender.com) · [frontend release](https://github.com/KkaushikK18/Twiggy-Genie-Order-Food-from-any-AI-assistant-over-MCP/pull/6).
+Last updated 2026-12-24. [Render service](https://twiggy-genie-f7qw.onrender.com) · [latest `main`](https://github.com/KkaushikK18/Twiggy-Genie-Order-Food-from-any-AI-assistant-over-MCP/commits/main).
+
+### Day 4–5 & conversational Genie updates (2026-12-23 – 2026-12-24)
+
+- **Day 4 (`e872e8f`):** Atomic 2–3 dish `add_to_cart`, multi-turn constraint persistence, bounded MCP timeouts, 15 judge-style MCP scenarios, 91 direct-MCP regressions, CI-gated Render blueprint, Gemini token/cost reporting, and hosted Inspector CLI verification documented in `docs/mcp-inspector.md`.
+- **Day 5 (`ac9122d`, `404d326`, `0f26b48`):** Guided signup & profile, refined discovery/menu/bag/checkout flows, live order tracking & history with reorder, `/connect` MCP connection centre (Cursor tested end to end; `/.well-known` JSON 404 for Claude Desktop / `mcp-remote`), composer disabled until snapshot loads.
+- **Gemini/OpenAI tool-calling agent (`12df56a`, `21135ee`, `5dee32e` + pre-OpenAI readiness):**
+  - Replaced the single-form intent parser on the main path with a real multi-turn tool-calling agent (`apps/server/src/genie/agent.ts`) supporting both Gemini and optional OpenAI (`GENIE_PROVIDER=openai|gemini`, zero-cost standby until `OPENAI_API_KEY` is supplied).
+  - Structural safety stays in code: `place_order` excluded from LLM tools, `confirmation_id` stripped server-side, `cancel_order` gated on explicit user intent, `allow_over_budget`/`replace_cart` stripped, browse→add constraint persistence, auto-preview after edits, and zero-double-mutation recovery/fallback to local rules.
+  - Added `veg_type` filter on `search_restaurants`, clearer `Food preferences` diet-conflict explanations, `seenIds`/`seenNames` deduplication, review-aware `"Yes do that"` routing, spoken Hinglish/Devanagari/English approvals (`"Haa HAa kar do"`, `"हां हां कर दो"`), per-reply `Listen`/`Stop` & auto speech-out on voice turns, `usual.restaurant_name`, live 5-step chat order progress card, and broader weather/meal context triggers.
+  - Broadened `evals/src/genie.ts` refusal check so natural LLM refusals aren't falsely flagged, and added OpenAI token pricing rates to `evals/src/gemini-cost.ts`.
 
 ### Frontend release verification
 

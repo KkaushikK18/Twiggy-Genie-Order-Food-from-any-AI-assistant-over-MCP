@@ -35,7 +35,7 @@ Source folder: `twiggy_genie_v1/` (configurable with `OFFICIAL_DATASET_DIR`). JS
 
 ### Data observations that affect policy
 
-- **Fish is not an allergen label.** Fish Fry (93 dishes) lists no allergens. Fish name matches (fish, coastal, seafood and common fish names) trigger ALLERGEN_CONFLICT. Other dishes stay eligible with a "checked by its name only" warning.
+- **Fish is not an allergen label.** Fish Fry (93 dishes) lists no allergens. The commerce policy fails closed: dish-name matches (fish, coastal, seafood and common fish names) return `ALLERGEN_CONFLICT`, and every other dish returns `SAFETY_UNKNOWN`.
 - **Egg dishes always list `egg`**; some nonveg dishes also list `egg` (Chicken Kathi Roll). Chocolate Brownie is `egg`, so vegetarians cannot order it.
 - Every Chinese dish contains soy, so "Chinese food, I am allergic to soy" has no safe Chinese option anywhere.
 - No restaurant named "Spice House 7" exists; Spice House 64 and 94 are in Hyderabad.

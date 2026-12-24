@@ -10,6 +10,14 @@ it('estimates input, response and thinking tokens at the exact model rate', () =
     0.00155,
     12,
   );
+  expect(estimateGeminiCost({ model: 'gpt-4.1-mini', input: 1000, output: 500, thoughts: 0 })).toBeCloseTo(
+    0.0012,
+    12,
+  );
+  expect(estimateGeminiCost({ model: 'gpt-4o-mini', input: 1000, output: 500, thoughts: 0 })).toBeCloseTo(
+    0.00045,
+    12,
+  );
 });
 
 it('leaves unknown prices and missing token counts unpriced', () => {

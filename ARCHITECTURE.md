@@ -6,10 +6,10 @@
 flowchart TD
     EXT[External MCP client<br/>Claude / Cursor / Inspector] -->|Bearer token| MCP[/mcp Streamable HTTP<br/>apps/server/src/mcp.ts/]
     WEB -->|Session and streamed chat| GENIE
-    GENIE -->|Message and dish references| MODEL[Gemini]
+    GENIE -->|Tool-calling loop + fallback| MODEL[Gemini / OpenAI]
     GENIE -->|State and revision lock| DB
-    GENIE[Genie controller] -->|MCP client, per-user token| MCP
-    WEB[Web app - Day 2] -->|session cookie| REST[/api REST<br/>apps/server/src/app.ts/]
+    GENIE[Genie controller + agent.ts] -->|MCP client, per-user token| MCP
+    WEB[Web app] -->|session cookie| REST[/api REST<br/>apps/server/src/app.ts/]
     MCP --> COM[Commerce engine<br/>packages/commerce]
     REST --> COM
     COM --> POL[Policy: diet, allergens, budget, hours]
@@ -25,7 +25,7 @@ flowchart TD
 | `packages/dataset` | Official adapter (only place with source field names), canonical schema, validation, seed |
 | `packages/commerce` | Identity, catalogue search/menu, cart, checkout, orders, simulator, policy. Pure functions over an injected `CommerceContext` (db, clock, config, events) |
 | `apps/server` | Express app: health, eval token, auth, REST, MCP route |
-| `evals` | Direct-MCP regression suite; official intent eval (Day 2) |
+| `evals` | Direct-MCP regression suite (91), judge-style suite (15), official 40-intent Genie evaluation |
 
 REST and MCP call the same commerce functions with an authenticated principal (`{ userId }`). The principal always comes from the verified credential, never from tool input.
 
@@ -38,7 +38,7 @@ React 19 + Vite, plain CSS ported from the v0 export (no Tailwind), lucide icons
 | `src/state/AppState.tsx` | The single source of client state: session, chat snapshot (which carries the cart and pending review), orders, group, meal context, one `EventSource('/api/events')` with 15 s polling fallback, overlay coordination, serialized cart mutations, the chat stream reader, toasts and confirm dialogs |
 | `src/state/discovery.tsx` | Homepage filters and their mapping to `search_restaurants` parameters |
 | `src/services/` | Same-origin API client (`x-twiggy-client: web` CSRF header), cached image resolver, tiny history router, formatting |
-| `src/components/` | `navigation` (header, search), `discovery` (home sections, filters), `restaurant`, `dishes`, `cart`, `checkout`, `genie` (drawer, workspace, conversation, composer), `groups`, `orders`, `account`, `shared` (accessible sheet/modal with focus trap and Escape, feedback) |
+| `src/components/` | `navigation` (header, search), `discovery` (home sections, filters), `restaurant`, `dishes`, `cart`, `checkout`, `connect` (`/connect` MCP connection centre), `genie` (drawer, workspace, conversation with live 5-step order card & per-reply Listen, composer), `groups`, `orders`, `account`, `shared` (accessible sheet/modal with focus trap and Escape, feedback) |
 | `src/hooks/` | `useDiscover` (abortable, stale-safe), `useVoice` (browser recognition + consent-based Gemini dictation; fills the editable draft only) |
 
 Rules the client keeps: the server cart is authoritative (quantities matched by dish id and line id, never by name); mutations are queued one at a time with the current cart version and an idempotency key; a cart change clears any shown review; Genie and manual checkout share the same server-held approval; restaurant text is rendered as plain text only.
@@ -117,8 +117,8 @@ Haversine distance between restaurant and the user's default address, travel = c
 
 - The HTTP server defaults to the dataset flag. Optional `OPEN_HOURS_POLICY=enforce` also checks IST hours.
 - Search and delivery use the address city. Other menus are visible with every dish marked ineligible.
-- Genie resolves compound requests using bounded MCP searches for each dish, then submits one atomic add for the complete combination. The cart transaction checks all lines, whole-cart limits, version, and eligibility before committing. Approval still uses a separate preview and confirmation.
-- When the catalogue lacks per-dish data for a requested allergen, the shared commerce policy blocks ordering. Likely name matches return `ALLERGEN_CONFLICT` and uncertainty returns `SAFETY_UNKNOWN`. The search and menu responses identify the unverifiable allergens.
+- Genie runs a real multi-turn tool-calling agent (`apps/server/src/genie/agent.ts`) supporting Gemini or OpenAI (`GENIE_PROVIDER=openai|gemini`) with `place_order` excluded from model tools, `confirmation_id` stripped server-side, `cancel_order` gated on explicit user intent, browse→add constraint persistence, and zero-double-mutation recovery/fallback to the local rule-based controller (`controller.ts`) if the provider fails or times out.
+- When the catalogue lacks per-dish data for a requested allergen, the shared commerce policy fails closed: likely dish-name matches return `ALLERGEN_CONFLICT` and every other dish returns `SAFETY_UNKNOWN`. Search and menu responses identify the unverifiable allergens.
 - [Genie](docs/day2.md) uses one active thread per user. The confirmation secrets and push notifications live in one server process. Restarting safely requires a new preview.
 - [Day 3](docs/day3.md) uses the host’s active cart and per-user attributed lines. Group writes and checkout serialize on the cart row. Current participant profiles constrain search, menu, edits and checkout. A host lock is required for preview and placement. Guest personal carts remain independent.
 - Group invitations use a single expiring digest per cart. Cookie-authenticated requests exchange the fragment token for membership. Account-scoped events signal clients to refetch a membership-checked snapshot. Guests receive order status without the host’s address or checkout credentials.

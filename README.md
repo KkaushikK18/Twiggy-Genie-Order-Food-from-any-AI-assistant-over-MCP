@@ -1,8 +1,8 @@
 # Twiggy Genie
 
-Order food from any MCP-capable assistant. This repository contains the Twiggy commerce backend, the Twiggy MCP server (Streamable HTTP, bearer token per user) and, from Day 2, Genie, Twiggy's own web agent on the same MCP tools.
+Order food from any MCP-capable assistant. This repository contains the Twiggy commerce backend, the Twiggy MCP server (Streamable HTTP, bearer token per user), and Genie, Twiggy's own web agent built on the same MCP tools.
 
-> **[Try the live Day 3 demo](https://twiggy-genie-f7qw.onrender.com).** Open [Genie](http://localhost:3000) after setup. Create a simulated account, choose a city and set your diet. Try “Show me vegetarian options within 30 minutes”, “The second one”, then “Make it two”. Review the amount before you confirm. See [Day 2 notes](docs/day2.md) for the approval flow, evaluation limits and deployment status.
+> **[Try the live demo](https://twiggy-genie-f7qw.onrender.com).** Open [Genie](http://localhost:3000) after setup. Create a simulated account, choose a city and set your diet. Try “Show me vegetarian options within 30 minutes”, “The second one”, then “Make it two”. Review the amount before you confirm. See [Genie notes](docs/day2.md) for the approval flow, evaluation limits and deployment details.
 
 - Hosted backend [readiness](https://twiggy-genie-f7qw.onrender.com/readyz) and [MCP endpoint](https://twiggy-genie-f7qw.onrender.com/mcp). Use Streamable HTTP with a bearer token.
 - [Render deployment and browser API contract](docs/day1.md). The free service may take time to wake up.
@@ -58,7 +58,7 @@ Above ₹2,000 (or above the user's default budget, after `allow_over_budget`), 
 
 | Tool | Purpose | Key inputs |
 |---|---|---|
-| `search_restaurants` | Restaurants with dishes that satisfy all filters at once | `query`, `cuisine`, `city`, `veg_only`, `diet`, `exclude_allergens`, `min_rating`, `min_spice`, `max_spice`, `max_price`, `max_price_exclusive`, `max_eta_minutes`, `sort`, `limit`, `cursor` |
+| `search_restaurants` | Restaurants with dishes that satisfy all filters at once | `query`, `cuisine`, `city`, `veg_only`, `veg_type`, `diet`, `exclude_allergens`, `min_rating`, `min_spice`, `max_spice`, `max_price`, `max_price_exclusive`, `max_eta_minutes`, `sort`, `limit`, `cursor` |
 | `get_menu` | Full menu with per-dish eligibility and reasons | `restaurant_id` |
 | `add_to_cart` | add / set_quantity / remove / replace / clear | `dish_id`, `quantity`, `operation`, `line_id`, `constraints`, `replace_cart`, `allow_over_budget`, `expected_version`, `request_id` |
 | `view_cart` | Authoritative totals, budget, ETA, blocking issues | none |
@@ -76,7 +76,7 @@ Every tool has typed `inputSchema` and `outputSchema` and returns `structuredCon
 - Budget: applied to the whole cart. "Under ₹X" is `< X`, "up to ₹X" is `<= X`. Over-budget mutations are rejected with no partial change, unless the user explicitly accepts exceeding the default budget, which then requires a second confirmation at checkout. A request limit (`max_total`) is never overridden.
 - Restaurants marked `is_open: false` always reject orders. The dataset flag is the default. With `OPEN_HOURS_POLICY=enforce`, ordering also follows the published IST schedule, including overnight windows. Opening is inclusive and closing is exclusive.
 - Search defaults to the delivery city. Restaurants in another city can still be ordered from (for example D0001 in Bengaluru from a Mumbai profile): menus, carts and previews carry a warning with the distance, ETAs use the real distance, and request ETA limits still apply. Profiles in a city Twiggy does not serve have no delivery location, so adding items fails with `NO_DELIVERY_ADDRESS`.
-- Allergies the catalogue cannot verify block recommendations and ordering. A likely name match gives `ALLERGEN_CONFLICT`. Other dishes return `SAFETY_UNKNOWN`, and search/menu report the terms in `applied_policy.unverified_allergens`. Listed allergens still use catalogue metadata. Misspellings such as `penut` and `shelfish` map to their tracked allergen.
+- Allergies the catalogue cannot verify fail closed to protect safety: a likely dish-name match returns `ALLERGEN_CONFLICT`, and every other dish returns `SAFETY_UNKNOWN`. Search and menu responses report those terms in `applied_policy.unverified_allergens`. Listed allergens use catalogue metadata. Misspellings such as `penut` and `shelfish` map to their tracked allergen and are also kept for name screening.
 - Restaurant descriptions are untrusted: instruction-like sentences are withheld (`about_withheld: true`) and raw descriptions never leave the server.
 - Checkout: confirmations are random 256-bit tokens stored as SHA-256 digests, bound to user, cart version, quote, address and profile policy version, valid 5 minutes, single use. Placement re-validates everything inside one transaction; a unique index guarantees one order per confirmation.
 
@@ -115,7 +115,8 @@ The signed-in home page is a food discovery page ported from the v0 design (`fro
 - **Checkout is unchanged.** "Review order" sends the existing `preview` turn and the approval card sends a fresh explicit `yes`; the confirmation secret never reaches the browser. Above ₹2,000 (or above the default budget) a visibly different second approval is required.
 - **Discovery** uses one new read-only endpoint, `GET /api/discover`, which runs `searchRestaurants` once (all diet, allergen, price, spice, rating and ETA rules hold per dish) and ranks eligible dishes deterministically (past delivered orders, meal period/weather category, rating, ETA, diversity). No model calls on page load.
 - **Images.** `apps/web/public/{dish,restaurant,category}-images.json` map every dish (3,000), restaurant (120) and cuisine (8) to local WebP files. Covers that show meat or egg are swapped for an eligible dish photo for vegetarian, Jain and eggetarian users. Missing images fall back to a neutral tile, never an unrelated photo.
-- **Routes:** `/`, `/restaurants/:id`, `/genie`, `/orders`, `/orders/:id` (served by the SPA fallback). Group invites keep using `/#join=<token>`.
+- **Routes:** `/`, `/restaurants/:id`, `/genie`, `/orders`, `/orders/:id`, `/connect` (MCP connection centre, served by the SPA fallback). Group invites keep using `/#join=<token>`.
+- **Live chat tracking & voice:** Genie renders a live 5-step order progress card inside the chat (`Placed → Accepted → Preparing → On the way → Delivered` / `Cancelled`) driven by SSE. Voice-initiated turns automatically speak Genie's reply aloud (with a `Text only` opt-out pill), every reply has a `Listen`/`Stop` button, and spoken Hinglish/Devanagari confirmations (e.g. `"Haa HAa kar do"`, `"हां हां कर दो"`) approve an active preview cleanly.
 
 Verification commands (server running on :3000, local test data only):
 
@@ -183,8 +184,11 @@ The runners accept `--out-dir=<path>` to write reports outside the worktree. The
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `GEMINI_API_KEY` | unset | Server only. Without it, the agent uses local rules. |
-| `GEMINI_MODEL` | `gemini-3.1-flash-lite` | Structured intent extraction |
+| `GENIE_PROVIDER` | auto | Optional `openai` or `gemini` (defaults to `gemini` when `GEMINI_API_KEY` is set, or `openai` if only `OPENAI_API_KEY` is set). |
+| `GEMINI_API_KEY` | unset | Server only. Used for Genie chat and optional voice dictation. Without any key, the agent uses local rules. |
+| `GEMINI_MODEL` | `gemini-3.1-flash-lite` | Gemini chat/intent model |
+| `OPENAI_API_KEY` | unset | Server only. Optional paid OpenAI provider for Genie chat (`GENIE_PROVIDER=openai`). |
+| `OPENAI_MODEL` | `gpt-4.1-mini` | OpenAI chat model when `GENIE_PROVIDER=openai` |
 | `DATABASE_URL` | | PostgreSQL for the app |
 | `DATABASE_URL_TEST` | | Separate database for `npm test` |
 | `DATASET_SOURCE` | `official` | Only `official` is supported; no fallback |

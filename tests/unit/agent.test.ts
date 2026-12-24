@@ -794,4 +794,101 @@ describe('Gemini conversational agent', () => {
     expect(systemText).toContain('requires_extra_confirmation=true');
     expect(systemText).toContain('Never call add_to_cart for a dish the user didn’t ask for');
   });
+
+  it('supports OpenAI provider via GENIE_PROVIDER=openai with identical safety guards', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.stubEnv('GENIE_MODE', 'live');
+    vi.stubEnv('GENIE_PROVIDER', 'openai');
+    vi.stubEnv('OPENAI_API_KEY', 'sk-test-only');
+    vi.stubEnv('OPENAI_MODEL', 'gpt-4.1-mini');
+
+    const cart = { ...emptyCart(), item_count: 1, total: 240 };
+    const save = vi.fn();
+    const tools = makeTools({
+      preview_order: () => ({
+        confirmation_id: 'cnf_openai_secret',
+        next_action: 'wait_for_user',
+        cart_version: 1,
+        restaurant: { restaurant_id: 'R001', name: 'Test Kitchen', city: 'Bengaluru' },
+        items: [],
+        subtotal: 240,
+        delivery_fee: 0,
+        taxes: 0,
+        total: 240,
+        currency: 'INR',
+        delivery_address: 'City centre',
+        eta_minutes: 25,
+        requires_extra_confirmation: false,
+        extra_confirmation_reasons: [],
+        warnings: [],
+        expires_at: '2026-12-24T23:00:00.000Z',
+      }),
+    });
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResp({
+          usage: { prompt_tokens: 120, completion_tokens: 25 },
+          choices: [
+            {
+              message: {
+                role: 'assistant',
+                content: null,
+                tool_calls: [
+                  {
+                    id: 'call_1',
+                    type: 'function',
+                    function: { name: 'preview_order', arguments: '{}' },
+                  },
+                  {
+                    id: 'call_2',
+                    type: 'function',
+                    function: { name: 'place_order', arguments: '{"confirmation_id":"cnf_fake"}' },
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResp({
+          usage: { prompt_tokens: 210, completion_tokens: 18 },
+          choices: [
+            {
+              message: {
+                role: 'assistant',
+                content: 'Ready to review! Check the card and reply yes to confirm.',
+              },
+            },
+          ],
+        }),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const emit = vi.fn();
+    const res = await runAgent(
+      { history: [], ids: [] },
+      { id: '00000000-0000-4000-8000-000000000089', revision: 4, text: 'preview' },
+      cart,
+      { id: 't11', text: 'preview', answer: '', tools: [] },
+      tools,
+      emit,
+      save,
+      { diet: 'veg', allergens: [], budget: 500, city: 'Bengaluru' },
+      [],
+    );
+
+    expect(res.status).toBe('answered');
+    expect(String(fetchMock.mock.calls[0][0])).toBe('https://api.openai.com/v1/chat/completions');
+    const firstBody = JSON.parse(String(fetchMock.mock.calls[0][1].body));
+    const names = firstBody.tools.map((t: { function: { name: string } }) => t.function.name);
+    expect(names).not.toContain('place_order');
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ id: 'cnf_openai_secret', revision: 5 }));
+    const secondBody = String(fetchMock.mock.calls[1][1].body);
+    expect(secondBody).not.toContain('cnf_openai_secret');
+    expect(secondBody).toContain('TOOL_NOT_ALLOWED');
+    expect(emit).toHaveBeenCalledWith('model.completed', expect.objectContaining({ provider: 'openai', model: 'gpt-4.1-mini' }));
+  });
 });

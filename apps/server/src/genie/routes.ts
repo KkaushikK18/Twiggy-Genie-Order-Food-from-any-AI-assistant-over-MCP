@@ -153,7 +153,8 @@ export function installGenie(app: Express, ctx: CommerceContext, auth: RequestHa
       let sequence = 0;
       const emit: Emit = (type, payload) => {
         if (type === 'tool.completed' || type === 'tool.failed') entry.tools.push(payload as Exchange['tools'][number]);
-        if (type === 'model.completed') entry.mode = 'Gemini';
+        if (type === 'model.completed')
+          entry.mode = (payload as { provider?: string } | undefined)?.provider === 'openai' ? 'OpenAI' : 'Gemini';
         if (type === 'model.fallback') entry.mode = 'Local fallback';
         if (!res.destroyed)
           res.write(

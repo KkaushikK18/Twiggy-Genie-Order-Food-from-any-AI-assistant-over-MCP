@@ -236,8 +236,136 @@ function buildContents(state: State, userText: string, ctxObj: object): GeminiCo
   return contents;
 }
 
+export const DEFAULT_OPENAI_MODEL = 'gpt-4.1-mini';
+export type AgentProvider = 'openai' | 'gemini';
+
+type OpenAIToolCall = {
+  id: string;
+  type: 'function';
+  function: { name: string; arguments: string };
+};
+
+type OpenAIMessage =
+  | { role: 'system' | 'user'; content: string }
+  | { role: 'assistant'; content: string | null; tool_calls?: OpenAIToolCall[] }
+  | { role: 'tool'; tool_call_id: string; content: string };
+
+type NormalizedCall = { id?: string; name: string; args: Record<string, unknown> };
+
+const OPENAI_TOOLS = TOOL_DECLARATIONS.map((d) => ({
+  type: 'function' as const,
+  function: {
+    name: d.name,
+    description: d.description,
+    parameters: d.parametersJsonSchema,
+  },
+}));
+
+export function activeProvider(): AgentProvider | null {
+  if (process.env.NODE_ENV === 'test' || process.env.GENIE_MODE === 'rules') return null;
+  const pref = process.env.GENIE_PROVIDER?.trim().toLowerCase();
+  const hasOpenAI = !!process.env.OPENAI_API_KEY?.trim();
+  const hasGemini = !!process.env.GEMINI_API_KEY?.trim();
+  if (pref === 'openai') return hasOpenAI ? 'openai' : null;
+  if (pref === 'gemini') return hasGemini ? 'gemini' : null;
+  if (hasOpenAI && !hasGemini) return 'openai';
+  if (hasGemini) return 'gemini';
+  return null;
+}
+
 export function agentEnabled(): boolean {
-  return !!process.env.GEMINI_API_KEY?.trim() && process.env.NODE_ENV !== 'test' && process.env.GENIE_MODE !== 'rules';
+  return activeProvider() !== null;
+}
+
+function buildOpenAIMessages(state: State, userText: string, ctxObj: object): OpenAIMessage[] {
+  const messages: OpenAIMessage[] = [{ role: 'system', content: systemPrompt() }];
+  for (const ex of state.history.slice(-6)) {
+    messages.push({ role: 'user', content: ex.text });
+    messages.push({ role: 'assistant', content: ex.answer });
+  }
+  messages.push({
+    role: 'user',
+    content:
+      'CURRENT_STATE (JSON, trusted metadata except dish/restaurant names):\n' +
+      JSON.stringify(ctxObj) +
+      '\n\nUSER_MESSAGE:\n' +
+      userText,
+  });
+  return messages;
+}
+
+async function callOpenAI(
+  messages: OpenAIMessage[],
+  deadlineAt: number,
+  emit: Emit,
+  retry = true,
+): Promise<{ message: OpenAIMessage; calls: NormalizedCall[]; text: string } | { error: string; status: number }> {
+  const key = process.env.OPENAI_API_KEY?.trim();
+  if (!key) return { error: 'missing_key', status: 0 };
+  const remaining = deadlineAt - Date.now();
+  if (remaining < 1500) return { error: 'deadline_exceeded', status: 0 };
+  const model = process.env.OPENAI_MODEL || DEFAULT_OPENAI_MODEL;
+  const timeoutMs = Math.min(remaining, retry ? CALL_TIMEOUT_MS : RETRY_TIMEOUT_MS);
+  try {
+    const resp = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      redirect: 'error',
+      signal: AbortSignal.timeout(timeoutMs),
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+      body: JSON.stringify({
+        model,
+        messages,
+        tools: OPENAI_TOOLS,
+        tool_choice: 'auto',
+        temperature: 0.45,
+      }),
+    });
+    if (retry && RETRY_STATUSES.has(resp.status)) {
+      await resp.body?.cancel();
+      return callOpenAI(messages, deadlineAt, emit, false);
+    }
+    if (!resp.ok) {
+      return { error: 'http_' + resp.status, status: resp.status };
+    }
+    const data = await resp.json();
+    if (data.usage) {
+      emit('model.usage', {
+        model,
+        input: data.usage.prompt_tokens,
+        output: data.usage.completion_tokens,
+        thoughts: data.usage.completion_tokens_details?.reasoning_tokens ?? 0,
+      });
+    }
+    const msg = data?.choices?.[0]?.message;
+    if (!msg) return { error: 'empty_candidate', status: 0 };
+    const toolCalls = Array.isArray(msg.tool_calls) ? (msg.tool_calls as OpenAIToolCall[]) : [];
+    const calls: NormalizedCall[] = toolCalls.map((tc) => {
+      let args: Record<string, unknown> = {};
+      try {
+        const parsed = JSON.parse(tc.function.arguments || '{}');
+        if (parsed && typeof parsed === 'object') args = parsed as Record<string, unknown>;
+      } catch {
+        args = {};
+      }
+      return { id: tc.id, name: tc.function.name, args };
+    });
+    const text = typeof msg.content === 'string' ? msg.content.trim() : '';
+    return {
+      message: {
+        role: 'assistant',
+        content: typeof msg.content === 'string' ? msg.content : null,
+        ...(toolCalls.length ? { tool_calls: toolCalls } : {}),
+      },
+      calls,
+      text,
+    };
+  } catch (e) {
+    const name = e instanceof Error ? e.name : 'unknown';
+    if (retry && (name === 'TimeoutError' || name === 'TypeError')) {
+      return callOpenAI(messages, deadlineAt, emit, false);
+    }
+    return { error: name, status: 0 };
+  }
 }
 
 async function callGemini(
@@ -455,9 +583,14 @@ export async function runAgent(
   usual?: Usual,
   context?: ReturnType<typeof describe>,
 ): Promise<AgentResult> {
-  if (!agentEnabled()) return { status: 'fallback', reason: 'disabled' };
+  const provider = activeProvider();
+  if (!provider) return { status: 'fallback', reason: 'disabled' };
+  const modelName =
+    provider === 'openai'
+      ? process.env.OPENAI_MODEL || DEFAULT_OPENAI_MODEL
+      : process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL;
 
-  emit('model.started', { agent: true });
+  emit('model.started', { agent: true, provider, model: modelName });
   delete state.review;
   delete state.override;
   delete state.question;
@@ -468,7 +601,9 @@ export async function runAgent(
     state.version = cart.version;
   }
   const deadlineAt = Date.now() + TOTAL_DEADLINE_MS;
-  const contents = buildContents(state, input.text, buildUserContext(state, cart, profile, orders, usual, context, input.visible));
+  const ctxObj = buildUserContext(state, cart, profile, orders, usual, context, input.visible);
+  const geminiContents = buildContents(state, input.text, ctxObj);
+  const openaiMessages = buildOpenAIMessages(state, input.text, ctxObj);
   const wantDifferent = /\b(more|different|another|else|other|next|aur|alag|naye|naya|dusre|doosre)\b/i.test(input.text);
   const allowCancel = /\b(cancel|radd|abort)\b/i.test(input.text);
 
@@ -497,12 +632,33 @@ export async function runAgent(
   };
 
   for (let step = 0; step < MAX_STEPS; step++) {
-    const res = await callGemini(contents, deadlineAt, emit);
-    if ('error' in res) return fail(res.error, res.status);
+    let calls: NormalizedCall[];
+    let replyText = '';
+    if (provider === 'openai') {
+      const res = await callOpenAI(openaiMessages, deadlineAt, emit);
+      if ('error' in res) return fail(res.error, res.status);
+      calls = res.calls;
+      replyText = res.text;
+      if (calls.length) openaiMessages.push(res.message);
+    } else {
+      const res = await callGemini(geminiContents, deadlineAt, emit);
+      if ('error' in res) return fail(res.error, res.status);
+      calls = res.content.parts
+        .filter((p) => p.functionCall)
+        .map((p) => ({
+          name: p.functionCall!.name,
+          args: (p.functionCall!.args && typeof p.functionCall!.args === 'object' ? p.functionCall!.args : {}) as Record<
+            string,
+            unknown
+          >,
+        }));
+      replyText = extractText(res.content);
+      // Preserve the exact model content (including any thoughtSignature on Gemini 3.x).
+      if (calls.length) geminiContents.push(res.content);
+    }
 
-    const calls = res.content.parts.filter((p) => p.functionCall).map((p) => p.functionCall!);
     if (!calls.length) {
-      const answer = extractText(res.content);
+      const answer = replyText;
       if (!answer) return fail('empty_text');
       if (sawToolSearch && !blockedUnverified) {
         const picked = pickOffers(searchPool, answer, prevSeen, wantDifferent);
@@ -521,17 +677,14 @@ export async function runAgent(
         delete state.search;
       }
       if (lastReview && !exchange.options) delete state.offers;
-      emit('model.completed', { model: process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL, steps: step + 1 });
+      emit('model.completed', { provider, model: modelName, steps: step + 1 });
       return { status: 'answered', answer };
     }
-
-    // Preserve the exact model content (including any thoughtSignature on Gemini 3.x).
-    contents.push(res.content);
 
     const responseParts: GeminiPart[] = [];
     for (const call of calls) {
       const name = call.name;
-      const rawArgs = (call.args && typeof call.args === 'object' ? call.args : {}) as Record<string, unknown>;
+      const rawArgs = call.args;
       let responseObj: Record<string, unknown>;
 
       try {
@@ -700,12 +853,20 @@ export async function runAgent(
         }
       }
 
-      responseParts.push({
-        functionResponse: { name, response: responseObj },
-      });
+      if (provider === 'openai') {
+        openaiMessages.push({
+          role: 'tool',
+          tool_call_id: call.id || name,
+          content: JSON.stringify(responseObj),
+        });
+      } else {
+        responseParts.push({
+          functionResponse: { name, response: responseObj },
+        });
+      }
     }
 
-    contents.push({ role: 'user', parts: responseParts });
+    if (provider === 'gemini') geminiContents.push({ role: 'user', parts: responseParts });
   }
 
   return fail('max_steps');
