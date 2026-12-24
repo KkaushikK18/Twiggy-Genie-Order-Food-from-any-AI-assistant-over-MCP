@@ -47,6 +47,7 @@ const CLIENTS: Client[] = [
     name: 'Cursor',
     where: '~/.cursor/mcp.json',
     lang: 'json',
+    verified: true,
     code: (url, token) => JSON.stringify({ mcpServers: { twiggy: { url, headers: { Authorization: 'Bearer ' + token } } } }, null, 2),
     note: 'Save the file, then enable “twiggy” under Settings → MCP.',
   },
