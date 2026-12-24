@@ -200,7 +200,15 @@ function buildUserContext(
     recent_shown_dish_names: state.seenNames?.slice(-15),
     visible_screen_dishes: visible?.slice(0, 12),
     recent_orders: orders.slice(0, 5),
-    usual: usual ? { dish_id: usual.dish, restaurant_id: usual.restaurant, name: usual.name, count: usual.count } : null,
+    usual: usual
+      ? {
+          dish_id: usual.dish,
+          restaurant_id: usual.restaurant,
+          restaurant_name: usual.restaurant_name,
+          name: usual.name,
+          count: usual.count,
+        }
+      : null,
     meal_context: context
       ? { meal: context.meal, preference: context.match, label: context.label }
       : null,

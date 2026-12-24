@@ -40,6 +40,6 @@ export type Snapshot = {
   review?: Review;
   cart: CartView;
   memory: boolean;
-  usual?: { name: string; count: number };
+  usual?: { name: string; restaurant_name?: string; count: number };
   busy: boolean;
 };

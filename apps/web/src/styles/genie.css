@@ -729,3 +729,215 @@
   min-height: auto;
   cursor: pointer;
 }
+
+/* Live 5-step order tracking card inside chat */
+.chat-order-card {
+  display: grid;
+  gap: 14px;
+  margin-top: 10px;
+  padding: 14px 16px;
+  border: 1px solid #d9ccf6;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #fbf9ff, #ffffff 65%);
+  box-shadow: 0 4px 14px #3120420a;
+}
+.chat-order-card.is-delivered {
+  border-color: #c7ebdc;
+  background: linear-gradient(135deg, #effbf5, #f8f6ff 75%);
+}
+.chat-order-card.is-cancelled {
+  border-color: #f3c8d2;
+  background: #fffafb;
+}
+.chat-order-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.chat-order-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.chat-order-title > div {
+  display: grid;
+  min-width: 0;
+}
+.chat-order-title strong {
+  font: 750 14px var(--font-jakarta), sans-serif;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-order-title small {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 1px;
+}
+.chat-order-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--iris);
+  color: #fff;
+  box-shadow: 0 0 0 4px rgb(117 54 197 / 12%);
+}
+.chat-order-card.is-delivered .chat-order-icon {
+  background: var(--success);
+  box-shadow: 0 0 0 4px rgb(5 150 105 / 14%);
+}
+.chat-order-card.is-cancelled .chat-order-icon {
+  background: var(--crimson);
+  box-shadow: 0 0 0 4px rgb(218 35 76 / 12%);
+}
+.chat-order-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+.chat-order-badge.ok {
+  background: #dff5eb;
+  color: #10614e;
+}
+.chat-order-badge.cancelled {
+  background: #fce7ec;
+  color: #a61b3c;
+}
+.chat-order-track {
+  position: relative;
+  padding-top: 2px;
+}
+.chat-order-bar {
+  position: absolute;
+  top: 9px;
+  left: 10%;
+  right: 10%;
+  height: 4px;
+  border-radius: 99px;
+  background: #ece7f5;
+  overflow: hidden;
+  z-index: 0;
+}
+.chat-order-card.is-delivered .chat-order-bar {
+  background: #d1f0e2;
+}
+.chat-order-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--iris), var(--success));
+  transition: width 0.55s ease;
+}
+.chat-order-steps {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.chat-order-steps li {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  text-align: center;
+  min-width: 0;
+}
+.chat-step-dot {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid #d8d4cc;
+  background: #fff;
+  color: #fff;
+  transition: background 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+}
+.chat-order-steps li.done .chat-step-dot {
+  border-color: var(--success);
+  background: var(--success);
+}
+.chat-order-steps li.current .chat-step-dot {
+  border-color: var(--iris);
+  background: var(--iris);
+  box-shadow: 0 0 0 4px rgb(117 54 197 / 18%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .chat-order-steps li.current .chat-step-dot {
+    animation: live-pulse 1.8s ease-in-out infinite;
+  }
+}
+.chat-step-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #8a867d;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.chat-order-steps li.done .chat-step-label {
+  color: #10614e;
+}
+.chat-order-steps li.current .chat-step-label {
+  color: var(--ink);
+  font-weight: 750;
+}
+.chat-order-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #ede8f6;
+}
+.chat-order-card.is-delivered .chat-order-foot {
+  border-top-color: #d6eee2;
+}
+.chat-order-card.is-cancelled .chat-order-foot {
+  border-top-color: #f4d8df;
+}
+.chat-order-foot code {
+  font-size: 11px;
+  color: var(--muted);
+  background: #f5f2fa;
+  padding: 2px 7px;
+  border-radius: 6px;
+}
+.chat-order-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--iris);
+  font-size: 12px;
+  font-weight: 750;
+  padding: 4px 2px;
+  min-height: auto;
+  cursor: pointer;
+}
+.chat-order-link:hover {
+  text-decoration: underline;
+}
+@container (max-width: 400px) {
+  .chat-order-card {
+    padding: 12px;
+    gap: 12px;
+  }
+  .chat-step-label {
+    font-size: 9.5px;
+  }
+}

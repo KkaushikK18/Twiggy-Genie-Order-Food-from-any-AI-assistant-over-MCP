@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { CircleCheck, CircleX, Clock3, Loader2, Plus, Star, Flame, Languages, Sparkles, ArrowDown, ArrowUpRight, History, Volume2, Square } from 'lucide-react';
+import { CircleCheck, CircleX, Clock3, Loader2, Plus, Star, Flame, Languages, Sparkles, ArrowDown, ArrowUpRight, History, Volume2, Square, ArrowRight, Check } from 'lucide-react';
 import type { Exchange } from '@twiggy/contracts';
-import { useApp, type Step } from '../../state/AppState.js';
+import { useApp, type OrderRow, type Step } from '../../state/AppState.js';
 import { allergenLabel, displayTurn, rupees, STATUS_LABEL, TOOL_LABEL } from '../../services/format.js';
 import { MASCOT } from '../../services/images.js';
 import { navigate } from '../../services/router.js';
@@ -78,7 +78,8 @@ function Welcome({ compact }: { compact: boolean }) {
         {snapshot?.usual && snapshot.memory && (
           <button className="usual" disabled={genieBusy} onClick={() => suggest('my usual')}>
             <History size={18} />
-            Your usual · {snapshot.usual.name}
+            Your usual {snapshot.usual.name}
+            {snapshot.usual.restaurant_name ? ' from ' + snapshot.usual.restaurant_name : ''}?
           </button>
         )}
         {cart?.item_count ? (
@@ -91,8 +92,87 @@ function Welcome({ compact }: { compact: boolean }) {
   );
 }
 
+const ORDER_STEPS = [
+  { key: 'PLACED', label: 'Placed', caption: 'Order sent to the kitchen' },
+  { key: 'ACCEPTED', label: 'Accepted', caption: 'Restaurant accepted your order' },
+  { key: 'PREPARING', label: 'Preparing', caption: 'Freshly cooking your meal' },
+  { key: 'OUT_FOR_DELIVERY', label: 'On the way', caption: 'Rider is headed to you' },
+  { key: 'DELIVERED', label: 'Delivered', caption: 'Delivered. Enjoy your meal!' },
+] as const;
+
+function ChatOrderCard({ orderId, order, offline, onOpen }: { orderId: string; order?: OrderRow; offline: boolean; onOpen: () => void }) {
+  const status = order?.status ?? 'PLACED';
+  const cancelled = status === 'CANCELLED';
+  const delivered = status === 'DELIVERED';
+  const activeIdx = ORDER_STEPS.findIndex((s) => s.key === status);
+  const currentIdx = activeIdx >= 0 ? activeIdx : 0;
+  const pct = (currentIdx / (ORDER_STEPS.length - 1)) * 100;
+  const currentMeta = cancelled
+    ? { label: STATUS_LABEL.CANCELLED, caption: 'This order was cancelled' }
+    : { label: STATUS_LABEL[status] ?? ORDER_STEPS[currentIdx].label, caption: ORDER_STEPS[currentIdx].caption };
+  return (
+    <div
+      className={`chat-order-card ${cancelled ? 'is-cancelled' : delivered ? 'is-delivered' : 'is-live'}`}
+      role="group"
+      aria-label={`Order status: ${currentMeta.label}`}
+    >
+      <div className="chat-order-head">
+        <div className="chat-order-title">
+          <span className="chat-order-icon" aria-hidden="true">
+            {cancelled ? <CircleX size={16} /> : delivered ? <CircleCheck size={16} /> : <Check size={14} strokeWidth={3} />}
+          </span>
+          <div>
+            <strong>{order?.restaurant.name ?? 'Order placed'}</strong>
+            <small>
+              {currentMeta.caption}
+              {order ? ' · ' + rupees(order.total) : ''}
+            </small>
+          </div>
+        </div>
+        {!cancelled && !delivered && (
+          <span className={offline ? 'live-pill offline' : 'live-pill'}>
+            <i aria-hidden="true" />
+            {offline ? 'Updating' : 'Live'}
+          </span>
+        )}
+        {delivered && <span className="chat-order-badge ok">Delivered</span>}
+        {cancelled && <span className="chat-order-badge cancelled">Cancelled</span>}
+      </div>
+
+      {!cancelled && (
+        <div className="chat-order-track" aria-label="Order progress">
+          <div className="chat-order-bar" aria-hidden="true">
+            <span className="chat-order-fill" style={{ width: `${pct}%` }} />
+          </div>
+          <ol className="chat-order-steps">
+            {ORDER_STEPS.map((step, i) => {
+              const done = delivered || i < currentIdx;
+              const current = !delivered && i === currentIdx;
+              return (
+                <li key={step.key} className={done ? 'done' : current ? 'current' : ''} aria-current={current ? 'step' : undefined}>
+                  <span className="chat-step-dot" aria-hidden="true">
+                    {done && <Check size={9} strokeWidth={3.5} />}
+                  </span>
+                  <span className="chat-step-label">{step.label}</span>
+                </li>
+              );
+            })}
+          </ol>
+        </div>
+      )}
+
+      <div className="chat-order-foot">
+        <code>{orderId}</code>
+        <button type="button" className="chat-order-link" onClick={onOpen}>
+          View order <ArrowRight size={13} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function Conversation({ compact = false }: { compact?: boolean }) {
-  const { snapshot, live, send, genieBusy, orders, close, speakingId, speak, silence } = useApp();
+  const { snapshot, live, send, genieBusy, orders, offline, close, speakingId, speak, silence } = useApp();
   const canSpeak = typeof window !== 'undefined' && !!window.speechSynthesis;
   const feed = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
@@ -231,15 +311,15 @@ export function Conversation({ compact = false }: { compact?: boolean }) {
                     </button>
                   )}
                   {e.order && (
-                    <button
-                      className="receipt"
-                      onClick={() => {
+                    <ChatOrderCard
+                      orderId={e.order}
+                      order={order}
+                      offline={offline}
+                      onOpen={() => {
                         close();
                         navigate('/orders/' + e.order);
                       }}
-                    >
-                      <CircleCheck size={15} /> {order ? STATUS_LABEL[order.status] : 'Order'} · View order
-                    </button>
+                    />
                   )}
                   <Trace steps={e.tools} mode={e.mode} />
                 </div>

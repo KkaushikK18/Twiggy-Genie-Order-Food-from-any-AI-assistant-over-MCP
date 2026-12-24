@@ -32,6 +32,7 @@ export type Secret = {
 export type Usual = {
   dish: string;
   restaurant: string;
+  restaurant_name: string;
   name: string;
   count: number;
 };

@@ -102,7 +102,7 @@ export function installGenie(app: Express, ctx: CommerceContext, auth: RequestHa
         state.version === cart.version
           ? state.review
           : undefined,
-      usual: favorite && { name: favorite.name, count: favorite.count },
+      usual: favorite && { name: favorite.name, restaurant_name: favorite.restaurant_name, count: favorite.count },
     };
     res.json(snap);
   });
@@ -175,9 +175,16 @@ export function installGenie(app: Express, ctx: CommerceContext, auth: RequestHa
         await tools.connect(req.socket.localPort!, api.token);
         const orders = await listOrders(ctx, { userId });
         const favorite = await usual(userId);
-        const mealCtx = /^(?:what should i eat now|suggest something for now|abhi kya khau)[?.!]?$/i.test(input.text.trim())
-          ? await contextFor(userId)
-          : undefined;
+        const trimmed = input.text.trim();
+        const openEndedMeal = /^(?:what should i eat now|suggest something for now|abhi kya khau|aaj kya khau)[?.!]?$/i.test(trimmed);
+        const wantsWeatherContext =
+          openEndedMeal ||
+          /\b(?:weather|rain|raining|barish|baarish|hot|cold|garmi|thandi|breakfast|lunch|dinner|snack|late night|kya khau|aaj kya|abhi kya|what should i eat|eat now|eat right now|suggest something)\b/i.test(
+            trimmed,
+          );
+        const mealCtx = wantsWeatherContext ? await contextFor(userId) : undefined;
+        // Keep the rule-based fallback limited to open-ended prompts so it never drops explicit filters like "under 300".
+        const fallbackMealCtx = openEndedMeal ? mealCtx : undefined;
 
         let usedAgent = false;
         let skipFallbackModel = false;
@@ -238,7 +245,7 @@ export function installGenie(app: Express, ctx: CommerceContext, auth: RequestHa
             },
             orders,
             favorite,
-            mealCtx,
+            fallbackMealCtx,
             skipFallbackModel,
           );
         }

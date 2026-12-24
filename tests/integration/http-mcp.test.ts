@@ -555,7 +555,10 @@ describe('Genie over session → HTTP MCP', () => {
     env.advance(200000);
     const { advanceDueOrders } = await import('@twiggy/commerce');
     await advanceDueOrders(env.ctx);
-    expect((await get()).usual.count).toBe(2);
+    const usual = (await get()).usual;
+    expect(usual.count).toBe(2);
+    expect(typeof usual.restaurant_name).toBe('string');
+    expect(usual.restaurant_name.length).toBeGreaterThan(0);
     await send('my usual', 4);
     expect((await get()).review).toBeDefined();
     for (const enabled of [false, true]) {
