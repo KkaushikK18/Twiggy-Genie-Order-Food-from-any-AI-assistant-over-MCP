@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { CircleCheck, CircleX, Clock3, Loader2, Plus, Star, Flame, Languages, Sparkles, ArrowDown, ArrowUpRight, History } from 'lucide-react';
+import { CircleCheck, CircleX, Clock3, Loader2, Plus, Star, Flame, Languages, Sparkles, ArrowDown, ArrowUpRight, History, Volume2, Square } from 'lucide-react';
 import type { Exchange } from '@twiggy/contracts';
 import { useApp, type Step } from '../../state/AppState.js';
 import { allergenLabel, displayTurn, rupees, STATUS_LABEL, TOOL_LABEL } from '../../services/format.js';
@@ -92,7 +92,8 @@ function Welcome({ compact }: { compact: boolean }) {
 }
 
 export function Conversation({ compact = false }: { compact?: boolean }) {
-  const { snapshot, live, send, genieBusy, orders, close } = useApp();
+  const { snapshot, live, send, genieBusy, orders, close, speakingId, speak, silence } = useApp();
+  const canSpeak = typeof window !== 'undefined' && !!window.speechSynthesis;
   const feed = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const [away, setAway] = useState(false);
@@ -166,6 +167,20 @@ export function Conversation({ compact = false }: { compact?: boolean }) {
                 <img className="avatar" src={MASCOT.small} alt="" width={28} height={28} />
                 <div className="reply-body">
                   <p>{e.answer}</p>
+                  {canSpeak && e.answer && (
+                    <div className="reply-audio">
+                      <button
+                        type="button"
+                        className={speakingId === e.id ? 'listen-button playing' : 'listen-button'}
+                        aria-label={speakingId === e.id ? 'Stop reading reply' : 'Listen to reply'}
+                        aria-pressed={speakingId === e.id}
+                        onClick={() => (speakingId === e.id ? silence() : speak(e.answer, e.id))}
+                      >
+                        {speakingId === e.id ? <Square size={12} /> : <Volume2 size={13} />}
+                        {speakingId === e.id ? 'Stop' : 'Listen'}
+                      </button>
+                    </div>
+                  )}
                   {e.options && e.options.length > 0 && (
                     <div className="offer-list">
                       {e.options.map((d, k) => (
@@ -241,7 +256,20 @@ export function Conversation({ compact = false }: { compact?: boolean }) {
               <div className="reply-body" role="status">
                 {live.fallback && <p className="fallback-note">Switching to local rules…</p>}
                 <Trace steps={live.steps} live />
-                {live.answer ? <p>{live.answer}</p> : live.status && <p className="progress">{live.status}</p>}
+                {live.answer ? (
+                  <>
+                    <p>{live.answer}</p>
+                    {speakingId === 'live' && (
+                      <div className="reply-audio">
+                        <button type="button" className="listen-button playing" aria-label="Stop reading reply" onClick={silence}>
+                          <Square size={12} /> Speaking… Stop
+                        </button>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  live.status && <p className="progress">{live.status}</p>
+                )}
               </div>
             </div>
           </article>

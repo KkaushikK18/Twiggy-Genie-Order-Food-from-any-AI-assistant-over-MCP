@@ -24,7 +24,7 @@ const RECOGNITION_ERRORS: Record<string, string> = {
  * is sent automatically.
  */
 export function useVoice() {
-  const { lang, setDraft, setIssue, silence, confirm, meal } = useApp();
+  const { lang, setDraft, setIssue, silence, confirm, meal, setVoiceReply } = useApp();
   const [starting, setStarting] = useState(false);
   const [listening, setListening] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
@@ -51,6 +51,7 @@ export function useVoice() {
 
   const append = (t: string) => {
     setDraft((old) => (old + ' ' + t).trim());
+    if (window.speechSynthesis) setVoiceReply(true);
     setIssue('Check the transcript, especially allergies, quantities and words like “no”, before sending.');
   };
   const fallbackHint = () => (cloudRef.current ? ' You can use Gemini dictation instead.' : '');

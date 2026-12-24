@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { AddToCartInput, AddToCartOutput, CartView, DishSummary, Snapshot, Turn } from '@twiggy/contracts';
 import { api, ApiError, webHeaders } from '../services/api.js';
 import { MASCOT } from '../services/images.js';
-import { rupees } from '../services/format.js';
+import { formatForSpeech, rupees } from '../services/format.js';
 import { invitation, type Group } from '../components/groups/invitation.js';
 
 export type User = {
@@ -84,6 +84,10 @@ type AppValue = {
   setLang: (l: string) => void;
   speaking: boolean;
   setSpeaking: (on: boolean) => void;
+  speakingId: string | null;
+  speak: (text: string, id?: string) => void;
+  voiceReply: boolean;
+  setVoiceReply: (on: boolean) => void;
   silence: () => void;
   // group
   token: string | null;
@@ -122,6 +126,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [lastOrder, setLastOrder] = useState<{ order_id: string; total: number } | null>(null);
   const [lang, setLang] = useState('en-IN');
   const [speaking, setSpeakingState] = useState(false);
+  const [speakingId, setSpeakingId] = useState<string | null>(null);
+  const [voiceReply, setVoiceReplyState] = useState(false);
   const [pendingDish, setPendingDish] = useState<string | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null);
@@ -136,6 +142,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const sessionEnded = useRef(false);
   const gen = useRef(0);
   const aloud = useRef(false);
+  const voiceReplyRef = useRef(false);
   const pendingText = useRef('');
   const overlayRef = useRef<Overlay>(overlay);
   overlayRef.current = overlay;
@@ -173,14 +180,48 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [toast],
   );
 
-  const silence = useCallback(() => window.speechSynthesis?.cancel(), []);
+  const silence = useCallback(() => {
+    window.speechSynthesis?.cancel();
+    setSpeakingId(null);
+  }, []);
+  const setVoiceReply = useCallback((on: boolean) => {
+    voiceReplyRef.current = on;
+    setVoiceReplyState(on);
+  }, []);
   const setSpeaking = useCallback(
     (on: boolean) => {
       silence();
       aloud.current = on;
       setSpeakingState(on);
+      if (!on) setVoiceReply(false);
     },
-    [silence],
+    [silence, setVoiceReply],
+  );
+  const speak = useCallback(
+    (text: string, id = 'manual') => {
+      if (!text.trim() || !window.speechSynthesis) {
+        setIssue('Spoken replies are unavailable in this browser.');
+        return;
+      }
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(formatForSpeech(text));
+      u.lang = lang;
+      const voices = window.speechSynthesis.getVoices();
+      const target = lang.toLowerCase().replace('_', '-');
+      const base = target.split('-')[0];
+      u.voice =
+        voices.find((v) => v.lang.toLowerCase().replace('_', '-') === target) ??
+        voices.find((v) => v.lang.toLowerCase().startsWith(base + '-')) ??
+        null;
+      setSpeakingId(id);
+      u.onend = () => setSpeakingId((cur) => (cur === id ? null : cur));
+      u.onerror = (e) => {
+        setSpeakingId((cur) => (cur === id ? null : cur));
+        if (!['canceled', 'interrupted'].includes(e.error)) setIssue('Audio unavailable. Read the reply in chat.');
+      };
+      window.speechSynthesis.speak(u);
+    },
+    [lang],
   );
 
   const expire = useCallback(() => {
@@ -189,6 +230,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     gen.current++;
     pendingText.current = '';
     resolveConfirm(false);
+    setVoiceReply(false);
     silence();
     setUser(null);
     setSnapshot(undefined);
@@ -202,7 +244,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setOverlay(null);
     // Destroy mounted account panels, voice capture and queued operations.
     location.replace('/');
-  }, [resolveConfirm, silence]);
+  }, [resolveConfirm, silence, setVoiceReply]);
   const refresh = useCallback(async () => {
     const seq = ++gen.current;
     try {
@@ -472,6 +514,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return;
       }
       silence();
+      const speakThis = aloud.current || voiceReplyRef.current;
+      setVoiceReply(false);
       active.current = true;
       gen.current++;
       setIssue('');
@@ -547,14 +591,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
             if (type === 'done') complete = true;
           }
         }
-        if (complete && aloud.current && answer && window.speechSynthesis) {
-          const u = new SpeechSynthesisUtterance(answer.replaceAll('₹', ' rupees '));
-          u.lang = lang;
-          u.voice = window.speechSynthesis.getVoices().find((v) => v.lang === lang) ?? null;
-          u.onerror = (e) => {
-            if (!['canceled', 'interrupted'].includes(e.error)) setIssue('Audio unavailable. Read the reply in chat.');
-          };
-          window.speechSynthesis.speak(u);
+        if (complete && speakThis && answer && window.speechSynthesis) {
+          speak(answer, 'live');
         }
         if (!complete) throw Error('Connection interrupted. Check your orders before trying again.');
       } catch (e) {
@@ -568,7 +606,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setLive(null);
       }
     },
-    [user, refresh, silence, lang, expire, toast],
+    [user, refresh, silence, speak, setVoiceReply, expire, toast],
   );
 
   // Authentication restores a draft only. Never replay into another conversation.
@@ -666,6 +704,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setLang,
       speaking,
       setSpeaking,
+      speakingId,
+      speak,
+      voiceReply,
+      setVoiceReply,
       silence,
       token,
       discardToken: () => setToken(null),
@@ -704,6 +746,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       lang,
       speaking,
       setSpeaking,
+      speakingId,
+      speak,
+      voiceReply,
+      setVoiceReply,
       silence,
       token,
       groupAct,

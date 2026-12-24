@@ -103,3 +103,16 @@ export function bagLimits(limits?: CartView['constraints']) {
       ].filter((label): label is string => !!label)
     : [];
 }
+
+/** Cleans currency, separators and markdown so browser text-to-speech reads replies naturally. */
+export function formatForSpeech(text: string): string {
+  return text
+    .replace(/[*_`~]/g, '')
+    .replace(/₹\s*(\d[\d,]*(?:\.\d+)?)/g, '$1 rupees')
+    .replaceAll('₹', ' rupees ')
+    .replace(/(\d+(?:\.\d+)?)\s*\/\s*5\b/g, '$1 out of 5')
+    .replace(/\b(\d+)\s*min\b/gi, '$1 minutes')
+    .replace(/\s*[·|]\s*/g, ', ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}

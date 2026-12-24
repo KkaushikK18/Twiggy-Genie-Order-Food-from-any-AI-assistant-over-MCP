@@ -72,8 +72,28 @@ describe('Genie language boundaries', () => {
     for (const text of ['haan lekin ek aur', 'nahi abhi mat karo', 'yes but change it', 'not yet', 'no']) {
       expect((await parse(text)).action).toBe('reject');
     }
-    for (const text of ['yes', 'yes, place it', 'yes confirm', 'confirm it', 'go ahead', 'haan place kar do', 'haan, confirm kar do']) {
+    for (const text of [
+      'yes',
+      'yes, place it',
+      'yes confirm',
+      'yes do it',
+      'confirm it',
+      'go ahead',
+      'haan place kar do',
+      'haan, confirm kar do',
+      'Haa HAa kar do',
+      'haan kar do',
+      'ha kar do',
+      'haa kardo',
+      'haan order kar do',
+      'हां हां कर दो',
+      'हाँ कर दो',
+    ]) {
       expect(isApproval(text)).toBe(true);
+    }
+    // Spoken questions, laughter or mixed/conditional Hinglish must still never approve.
+    for (const text of ['ha ha', 'haa kar do?', 'haan kar do lekin kam teekha', 'haan haan abhi mat karna']) {
+      expect(isApproval(text)).toBe(false);
     }
     // Conversational follow-ups like "Yes do that" stay on Gemini when no checkout review is open,
     // while still pausing checkout safely whenever a review is active.

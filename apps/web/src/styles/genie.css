@@ -677,3 +677,55 @@
     max-height: 40%;
   }
 }
+
+/* Voice playback controls */
+.reply-audio {
+  display: flex;
+  align-items: center;
+  margin-top: 6px;
+}
+.listen-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid #ded4f8;
+  background: white;
+  color: #5623a1;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.listen-button:hover:enabled {
+  background: #f4efff;
+}
+.listen-button.playing {
+  background: #f4efff;
+  border-color: var(--violet);
+  color: var(--violet);
+}
+.voice-reply-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #f4efff;
+  border: 1px solid #ded4f8;
+  color: #5623a1;
+  font-size: 12px;
+  font-weight: 600;
+}
+.voice-reply-pill button {
+  border: 0;
+  background: transparent;
+  color: #5623a1;
+  text-decoration: underline;
+  font-size: 12px;
+  font-weight: 650;
+  padding: 0;
+  min-height: auto;
+  cursor: pointer;
+}

@@ -99,7 +99,7 @@ export function normalized(s: string) {
     .replace(/\s+/g, ' ');
 }
 export const positive =
-  /^(?:yes(?:,? (?:please|confirm|place it|go ahead))?|confirm(?: (?:order|it))?|place it|go ahead|haan(?: ji)?(?:,? (?:confirm(?: kar do)?|place kar do))?|hanji|हाँ|हां)$/;
+  /^(?:yes(?:,? (?:yes|please|confirm|place it|do it|go ahead))?|confirm(?: (?:order|it))?|place it|go ahead|(?:haa|haan|han)(?:,? (?:haa|haan|han))?(?: ji)?(?:,? (?:(?:confirm|place|order) )?kar ?do)?|ha(?:,? ha)?(?: ji)?,? (?:(?:confirm|place|order) )?kar ?do|ha ji|hanji|(?:हाँ|हां)(?:,? (?:हाँ|हां))?(?: जी)?(?:,? (?:(?:कन्फर्म|ऑर्डर|प्लेस) )?कर ?दो)?)$/;
 export async function interpret(text: string, context: object, emit: Emit, skipModel = false): Promise<Intent> {
   const t = normalized(text).replace(
     /\b(moongfali|moongphali|peanuts?|dairy|egg|soy|gluten|nuts?) (?:bilkul )?nahin?\b/g,

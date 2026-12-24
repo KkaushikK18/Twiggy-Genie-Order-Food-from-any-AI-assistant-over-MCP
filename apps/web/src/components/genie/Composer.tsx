@@ -11,7 +11,7 @@ export function genieControl<T extends HTMLElement>(surface: GenieSurface, part:
 }
 
 export function Composer({ startVoice = false, surface }: { startVoice?: boolean; surface: GenieSurface }) {
-  const { draft, setDraft, send, genieBusy, issue, setIssue, lang, setLang, speaking, setSpeaking, silence, user, snapshot } = useApp();
+  const { draft, setDraft, send, genieBusy, issue, setIssue, lang, setLang, speaking, setSpeaking, speakingId, voiceReply, setVoiceReply, silence, user, snapshot } = useApp();
   // send() cannot run before the conversation has loaded; it would only keep the text as a draft.
   const loading = !snapshot;
   const voice = useVoice();
@@ -80,7 +80,15 @@ export function Composer({ startVoice = false, surface }: { startVoice?: boolean
         >
           {speaking ? <Volume2 size={14} /> : <VolumeX size={14} />} {speaking ? 'Mute' : 'Read aloud'}
         </button>
-        {speaking && <button onClick={silence}>Stop audio</button>}
+        {speaking || speakingId ? <button onClick={silence}>Stop audio</button> : null}
+        {voiceReply && !speaking && !voice.listening && draft.trim() && (
+          <span className="voice-reply-pill" role="status">
+            Reply will be read aloud
+            <button type="button" onClick={() => setVoiceReply(false)}>
+              Text only
+            </button>
+          </span>
+        )}
         {!voice.listening && user && voice.alternate && (
           <button disabled={genieBusy} onClick={() => void voice.cloud()}>
             Gemini dictation
