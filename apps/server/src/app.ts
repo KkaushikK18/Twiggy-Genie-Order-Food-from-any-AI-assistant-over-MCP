@@ -381,6 +381,11 @@ export function createApp(ctx: CommerceContext, config: ServerConfig, log: (msg:
   ctx.events.on('cart', notifyGroup);
   ctx.events.on('order', notifyGroup);
   installGenie(app, ctx, authed);
+  // MCP clients probe OAuth discovery here. Twiggy uses bearer tokens, so answer "not found" as JSON
+  // instead of letting the SPA fallback below serve index.html with a 200.
+  app.use('/.well-known', (_req, res) => {
+    res.status(404).json({ error: { code: 'NOT_FOUND', message: 'No such endpoint', retryable: false, next_actions: [] } });
+  });
   // ---------- web app (built SPA), after API routes ----------
   const webDist = resolve(REPO_ROOT, 'apps/web/dist');
   if (existsSync(webDist)) {
