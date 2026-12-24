@@ -120,6 +120,7 @@ export function queryTokens(q: string | undefined): string[] {
 interface DishFilter {
   tokens: string[];
   cuisine?: string;
+  vegType?: DishRow['vegType'];
   minRating?: number;
   minSpice?: number;
   maxSpice?: number;
@@ -139,6 +140,7 @@ interface Candidate {
 
 function matchesFilter(c: Candidate, f: DishFilter): boolean {
   if (f.cuisine && !c.r.cuisine.toLowerCase().includes(f.cuisine.toLowerCase())) return false;
+  if (f.vegType && c.dish.vegType !== f.vegType) return false;
   if (f.minRating !== undefined && c.r.rating < f.minRating) return false;
   if (!f.includeClosed && !c.status.acceptingOrders) return false;
   if (f.minSpice !== undefined && c.dish.spiceLevel < f.minSpice) return false;
@@ -171,7 +173,9 @@ export async function searchRestaurants(
   if (input.veg_only) diet = stricterDiet(diet, 'veg');
   const policy = buildPolicy(diet, user.profile.allergens, { allergens: input.exclude_allergens });
   if (input.diet && stricterDiet(user.profile.diet, input.diet) === user.profile.diet && input.diet !== user.profile.diet)
-    notes.push(`Requested diet "${input.diet}" is looser than your profile diet "${user.profile.diet}"; your profile diet was applied`);
+    notes.push(`Requested diet "${input.diet}" is looser than your profile diet "${user.profile.diet}"; your profile diet was applied. Change it in Food preferences to see ${input.diet} dishes.`);
+  if (input.veg_type && !policy.allowedVegTypes.includes(input.veg_type))
+    notes.push(`Your profile diet is "${user.profile.diet}"; change it in Food preferences to see ${input.veg_type} dishes.`);
 
   const cityInput = input.city ?? user.address?.city ?? '';
   const city = normaliseCity(cityInput);
@@ -224,6 +228,7 @@ export async function searchRestaurants(
   const filter: DishFilter = {
     tokens: queryTokens(input.query),
     cuisine: input.cuisine,
+    vegType: input.veg_type,
     minRating: input.min_rating,
     minSpice: input.min_spice,
     maxSpice: input.max_spice,

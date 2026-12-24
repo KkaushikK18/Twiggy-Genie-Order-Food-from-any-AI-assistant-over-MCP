@@ -797,4 +797,24 @@ describe('Genie over session → HTTP MCP', () => {
     await send('yes', 3);
     expect((await get('/api/orders')).orders).toHaveLength(0);
   }, 20000);
+  it('explains diet blocks on non-veg requests for veg users and avoids repeating dishes for non-veg users', async () => {
+    const veg = await account(5000, 'Bengaluru', 'veg', []);
+    await veg.send('show nonveg', 0);
+    const vegAfter = await veg.get();
+    expect(vegAfter.history[0].answer).toMatch(/Food preferences/i);
+    expect(vegAfter.history[0].options ?? []).toHaveLength(0);
+
+    const nv = await account(5000, 'Bengaluru', 'nonveg', []);
+    await nv.send('show nonveg', 0);
+    const nvFirst = await nv.get();
+    const firstIds = nvFirst.history[0].options.map((d: { dish_id: string }) => d.dish_id);
+    expect(firstIds.length).toBeGreaterThan(0);
+    for (const d of nvFirst.history[0].options) expect(d.veg_type).toBe('nonveg');
+
+    await nv.send('show more', 1);
+    const nvSecond = await nv.get();
+    const secondIds = nvSecond.history[1].options.map((d: { dish_id: string }) => d.dish_id);
+    expect(secondIds.length).toBeGreaterThan(0);
+    expect(secondIds.some((id: string) => !firstIds.includes(id))).toBe(true);
+  }, 20000);
 });

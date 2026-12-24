@@ -18,7 +18,32 @@ import {
 import { ChatTurn, type Exchange, type Snapshot } from '@twiggy/contracts';
 import { SESSION_COOKIE, type AuthedRequest } from '../auth.js';
 import { respond, type Secret, type State, type Usual } from './controller.js';
+import { agentEnabled, runAgent } from './agent.js';
+import { normalized, positive } from './language.js';
 import { Tools, Denied, type Emit } from './tools.js';
+
+export function isDirectControlTurn(input: { text: string; line?: string; qty?: number }, hasReview: boolean): boolean {
+  if (input.line !== undefined && input.qty !== undefined) return true;
+  const t = normalized(input.text);
+  if (t === 'new conversation' || t === 'allow over budget' || t === 'show alternatives') return true;
+  if (positive.test(t) && !input.text.includes('?')) return true;
+  const allergenNo = /^no (peanuts?|dairy|eggs?|gluten|nuts?|soy|shellfish)\b/.test(t);
+  // While an order review is open, any non-exact "yes/confirm/haan/no/not yet ..." pauses checkout safely.
+  // With no review open, only clear refusals/mixed-negations bypass Gemini so replies like "Yes do that" stay conversational.
+  if (hasReview && /^(?:yes|confirm|haan|no|not yet)\b[, ]/.test(t) && !allergenNo) return true;
+  if (
+    !hasReview &&
+    /^(?:yes|confirm|haan)\b[, ].*\b(?:but|however|except|not|wait|later|maybe|dont|don't|lekin|par|magar|nahi|nahin|mat|abhi|baad|ruk)\b/.test(
+      t,
+    )
+  )
+    return true;
+  if (/^(?:ruk ja|ruk jao|abhi nahi|haan lekin|haan par|wait|hold on)\b/.test(t)) return true;
+  if (/^(no|nope|not yet|no thanks|stop|nahi|nahi abhi mat karo|never mind|cancel|don't|do not)$/.test(t)) return true;
+  if (/\bmat (?:karna|karo|kar)\b/.test(t)) return true;
+  if (/^(?:नहीं|नही|अभी नहीं)|मत (?:करना|करो)/.test(t)) return true;
+  return false;
+}
 
 export function installGenie(app: Express, ctx: CommerceContext, auth: RequestHandler) {
   const db = ctx.db;
@@ -148,22 +173,75 @@ export function installGenie(app: Express, ctx: CommerceContext, auth: RequestHa
         const api = await createApiToken(ctx, db, userId, 'genie-turn', 95000);
         tokenId = api.id;
         await tools.connect(req.socket.localPort!, api.token);
-        entry.answer = await respond(
-          state,
-          input,
-          entry,
-          tools,
-          emit,
-          previous,
-          (x) => {
-            pending = x;
-          },
-          await listOrders(ctx, { userId }),
-          await usual(userId),
-          /^(?:what should i eat now|suggest something for now|abhi kya khau)[?.!]?$/i.test(input.text.trim())
-            ? await contextFor(userId)
-            : undefined,
-        );
+        const orders = await listOrders(ctx, { userId });
+        const favorite = await usual(userId);
+        const mealCtx = /^(?:what should i eat now|suggest something for now|abhi kya khau)[?.!]?$/i.test(input.text.trim())
+          ? await contextFor(userId)
+          : undefined;
+
+        let usedAgent = false;
+        let skipFallbackModel = false;
+        if (agentEnabled() && !isDirectControlTurn(input, Boolean(previous))) {
+          const { cart } = await tools.call('view_cart');
+          emit('cart.updated', cart);
+          const staleCart =
+            (input.cartId && input.cartId !== cart.cart_id) ||
+            (input.cartVersion !== undefined && input.cartVersion !== cart.version);
+          if (staleCart) {
+            entry.answer = 'The cart changed. Review the latest cart and request a new preview.';
+            usedAgent = true;
+          } else {
+            const snapshotBeforeAgent = structuredClone(state);
+            const userCtx = await loadUserContext(ctx.db, userId);
+            const result = await runAgent(
+              state,
+              input,
+              cart,
+              entry,
+              tools,
+              emit,
+              (x) => {
+                pending = x;
+              },
+              {
+                diet: userCtx.profile.diet,
+                allergens: userCtx.profile.allergens,
+                budget: userCtx.profile.budgetPaise === null ? null : userCtx.profile.budgetPaise / 100,
+                city: userCtx.address?.city ?? null,
+              },
+              orders,
+              favorite,
+              mealCtx,
+            );
+            if (result.status === 'answered' || result.status === 'recovered') {
+              entry.answer = result.answer!;
+              usedAgent = true;
+            } else {
+              // Restore pre-agent thread state and fall back immediately to local rules (no duplicate Gemini call).
+              for (const k of Object.keys(state) as (keyof State)[]) delete state[k];
+              Object.assign(state, snapshotBeforeAgent);
+              pending = undefined;
+              skipFallbackModel = true;
+            }
+          }
+        }
+        if (!usedAgent) {
+          entry.answer = await respond(
+            state,
+            input,
+            entry,
+            tools,
+            emit,
+            previous,
+            (x) => {
+              pending = x;
+            },
+            orders,
+            favorite,
+            mealCtx,
+            skipFallbackModel,
+          );
+        }
         if (state.question?.action === 'browse') entry.actions = ['SHOW_ALTERNATIVES'];
       } catch (e) {
         delete state.review;

@@ -11,6 +11,8 @@ export type State = {
   ids: string[];
   policy?: number;
   offers?: Offer[];
+  seenIds?: string[];
+  seenNames?: string[];
   limits?: Limits;
   search?: Intent;
   portion?: number;
@@ -60,6 +62,7 @@ export async function respond(
   orders: Receipt[],
   usual?: Usual,
   context?: ReturnType<typeof describe>,
+  skipModel = false,
 ) {
   const t = normalized(input.text);
   const review = s.review,
@@ -103,6 +106,8 @@ export async function respond(
   if (t === 'new conversation') {
     s.history = [];
     delete s.offers;
+    delete s.seenIds;
+    delete s.seenNames;
     delete s.limits;
     delete s.search;
     return 'Fresh start. Your cart is still available.';
@@ -154,6 +159,8 @@ export async function respond(
     }
     exchange.order = s.lastOrder = placed.order_id!;
     delete s.offers;
+    delete s.seenIds;
+    delete s.seenNames;
     delete s.limits;
     delete s.search;
     emit('order.created', {
@@ -215,6 +222,8 @@ export async function respond(
     s.cartId = c.cart_id;
     s.version = c.version;
     delete s.offers;
+    delete s.seenIds;
+    delete s.seenNames;
     delete s.limits;
     delete s.search;
     emit('cart.updated', c);
@@ -441,6 +450,7 @@ export async function respond(
                 question: question?.action,
               },
               emit,
+              skipModel,
             )));
   if (i.action === 'reject') return 'Okay, no order placed. Your cart is unchanged.';
   if (i.action === 'clarify') {
@@ -468,7 +478,7 @@ export async function respond(
   }
   const followup =
     !!s.search &&
-    /\b(cheaper|also|instead|same|those|these|faster|less spicy|what about|anything else|only|without|under|make that|aur|sasta|bina|kam teekha)\b/.test(
+    /\b(cheaper|also|instead|same|those|these|faster|less spicy|what about|anything else|more|different|another|next|only|without|under|make that|aur|sasta|bina|kam teekha|alag|naye|naya|dusre|doosre)\b/.test(
       t,
     );
   if (followup && !i.index && ['browse', 'add'].includes(i.action)) {
@@ -604,10 +614,12 @@ export async function respond(
     });
   }
   const qty = i.quantity ?? 1;
+  const wantDifferent = /\b(more|different|another|else|other|next|aur|alag|naye|naya|dusre|doosre)\b/.test(t);
   async function search(query?: string) {
     const result = await tools.call('search_restaurants', {
       query,
       diet: constraints.diet,
+      veg_type: i.vegType,
       exclude_allergens: constraints.exclude_allergens,
       min_spice: i.minSpice,
       max_spice: i.maxSpice,
@@ -633,6 +645,11 @@ export async function respond(
       .sort((a, b) => b.rating - a.rating || Number(a.eta_minutes) - Number(b.eta_minutes) || a.price - b.price);
     if (/cheaper|cheapest|lowest price/.test(t)) ranked.sort((a, b) => a.price - b.price);
     if (/fastest|faster|quickest/.test(t)) ranked.sort((a, b) => Number(a.eta_minutes) - Number(b.eta_minutes));
+    if (wantDifferent && s.seenIds?.length) {
+      const seen = new Set(s.seenIds);
+      const unseen = ranked.filter((d) => !seen.has(d.dish_id));
+      if (unseen.length) ranked.splice(0, ranked.length, ...unseen, ...ranked.filter((d) => seen.has(d.dish_id)));
+    }
     const affordable = ranked.filter(
       (d) =>
         result.applied_policy.budget_limit === null || cart.total + d.price * qty <= result.applied_policy.budget_limit,
@@ -657,6 +674,8 @@ export async function respond(
   const unverified = result.applied_policy.unverified_allergens;
   if (unverified.length) {
     delete s.offers;
+    delete s.seenIds;
+    delete s.seenNames;
     delete s.limits;
     delete s.search;
     return (
@@ -665,10 +684,12 @@ export async function respond(
       '. I can’t recommend or add dishes with those exclusions. Nothing was ordered.'
     );
   }
+  const dietNote = result.notes.find((n) => n.includes('Food preferences') || n.includes('looser than your profile diet'));
   delete s.offers;
   delete s.limits;
   delete s.search;
   if (!options.length) {
+    if (dietNote) return dietNote;
     s.question = { ...i, action: 'browse', query: undefined, index: undefined };
     const relaxable = (filter: string) => result.notes.some((n) => n.startsWith('Relaxing ' + filter + ' '));
     const subject = i.query || 'dish';
@@ -756,9 +777,12 @@ export async function respond(
   }
   s.search = i;
   s.offers = exchange.options = options;
+  s.seenIds = [...new Set([...(s.seenIds ?? []), ...options.map((d) => d.dish_id)])].slice(-30);
+  s.seenNames = [...new Set([...(s.seenNames ?? []), ...options.map((d) => d.name)])].slice(-15);
   s.portion = qty;
   s.limits = constraints;
   return (
+    (dietNote ? dietNote + ' ' : '') +
     reason +
     (i.hinglish ? 'Yeh options mile. Kaunsa chahiye?' : 'Here are my top picks. Which one would you like?') +
     (qty > 1 ? ' Prices are per portion for ' + qty + ' servings.' : '')

@@ -52,7 +52,7 @@ export class Tools {
     args: Record<string, unknown> = {},
   ): Promise<z.infer<(typeof schemas)[K]>> {
     const start = Date.now();
-    if (++this.count > 8) throw Error('tool budget');
+    if (++this.count > 12) throw Error('tool budget');
     this.emit('tool.started', { name });
     try {
       const result = await this.client.callTool({ name, arguments: args }, { timeout: 7000 });

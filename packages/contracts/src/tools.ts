@@ -143,6 +143,7 @@ export const SearchRestaurantsInput = z.object({
     .describe('South Indian, Chinese, Biryani, Street Food, Healthy, Desserts, North Indian or Seafood'),
   city: z.string().max(60).optional().describe('Defaults to the city of your delivery address'),
   veg_only: z.boolean().optional().describe('Only veg dishes (no egg, no meat)'),
+  veg_type: DishDietSchema.optional().describe('Filter to one dish type: veg, egg or nonveg. Cannot override a stricter profile diet.'),
   diet: DietSchema.optional().describe('Tighten the diet for this search; cannot loosen the profile diet'),
   exclude_allergens: AllergenList.optional(),
   min_rating: z.number().min(0).max(5).optional().describe('Minimum restaurant rating'),

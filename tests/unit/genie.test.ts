@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { parseBundle } from '../../apps/server/src/genie/bundle.js';
 import { interpret, normalized, positive } from '../../apps/server/src/genie/language.js';
+import { isDirectControlTurn } from '../../apps/server/src/genie/routes.js';
 
 describe('Genie language boundaries', () => {
   const parse = (s: string) => interpret(s, {}, () => {});
@@ -63,11 +64,28 @@ describe('Genie language boundaries', () => {
     expect(positive.test(normalized('Haan, confirm kar do.'))).toBe(true);
     expect(positive.test(normalized('हाँ लेकिन अभी मत करना'))).toBe(false);
   });
-  it('keeps negative and mixed utterances out of approval', async () => {
+  it('keeps negative and mixed utterances out of approval while accepting unambiguous approvals', async () => {
+    const isApproval = (text: string) => positive.test(normalized(text)) && !text.includes('?');
+    for (const text of ['haan lekin ek aur', 'nahi abhi mat karo', 'yes but change it', 'yes, wait', 'not yet', 'no', 'yes?']) {
+      expect(isApproval(text)).toBe(false);
+    }
     for (const text of ['haan lekin ek aur', 'nahi abhi mat karo', 'yes but change it', 'not yet', 'no']) {
-      expect(positive.test(normalized(text))).toBe(false);
       expect((await parse(text)).action).toBe('reject');
     }
+    for (const text of ['yes', 'yes, place it', 'yes confirm', 'confirm it', 'go ahead', 'haan place kar do', 'haan, confirm kar do']) {
+      expect(isApproval(text)).toBe(true);
+    }
+    // Conversational follow-ups like "Yes do that" stay on Gemini when no checkout review is open,
+    // while still pausing checkout safely whenever a review is active.
+    for (const text of ['Yes do that', 'Yes, relax the spicy filter', 'Confirm the price']) {
+      expect(isDirectControlTurn({ text }, false)).toBe(false);
+      expect(isDirectControlTurn({ text }, true)).toBe(true);
+    }
+    expect(isDirectControlTurn({ text: 'No, show me something milder' }, false)).toBe(false);
+    expect(isDirectControlTurn({ text: 'No, show me something milder' }, true)).toBe(true);
+    expect(isDirectControlTurn({ text: 'Confirm the price, not the order' }, false)).toBe(true);
+    expect(await parse('Confirm the price, not the order')).toMatchObject({ action: 'reject' });
+    expect((await parse('Yes do that')).action).not.toBe('reject');
   });
   it('separates ETA minutes from rupee ceilings', async () => {
     const i = await parse('Show me options within 30 minutes');
