@@ -34,8 +34,14 @@ export function useVoice() {
   const timers = useRef<number[]>([]);
   // The server reports whether cloud dictation is configured; undefined while loading.
   const cloudAvailable = meal?.dictation === true;
+  const providerName = meal?.dictationProvider === 'openai' ? 'OpenAI' : 'Google Gemini';
+  const dictationLabel = meal?.dictationProvider === 'openai' ? 'OpenAI dictation' : 'Gemini dictation';
   const cloudRef = useRef(cloudAvailable);
   cloudRef.current = cloudAvailable;
+  const labelRef = useRef(dictationLabel);
+  labelRef.current = dictationLabel;
+  const ttsRef = useRef(meal?.tts === true);
+  ttsRef.current = meal?.tts === true;
 
   const clearTimers = () => {
     timers.current.forEach((t) => window.clearTimeout(t));
@@ -51,15 +57,15 @@ export function useVoice() {
 
   const append = (t: string) => {
     setDraft((old) => (old + ' ' + t).trim());
-    if (window.speechSynthesis) setVoiceReply(true);
+    if (window.speechSynthesis || ttsRef.current) setVoiceReply(true);
     setIssue('Check the transcript, especially allergies, quantities and words like “no”, before sending.');
   };
-  const fallbackHint = () => (cloudRef.current ? ' You can use Gemini dictation instead.' : '');
+  const fallbackHint = () => (cloudRef.current ? ` You can use ${labelRef.current} instead.` : '');
 
   async function cloud() {
     const ok = await confirm({
-      title: 'Use Gemini dictation?',
-      body: 'Twiggy will record up to 14 seconds and send the clip to Google Gemini for transcription. Twiggy does not keep the audio. You review the text before sending.',
+      title: `Use ${dictationLabel}?`,
+      body: `Twiggy will record up to 14 seconds and send the clip to ${providerName} for transcription. Twiggy does not keep the audio. You review the text before sending.`,
       confirm: 'Record',
       cancel: 'Not now',
     });
@@ -94,7 +100,7 @@ export function useVoice() {
       setAlternate(true);
       setIssue(
         'Voice input isn’t built into this browser.' +
-          (cloudAvailable ? ' Use Gemini dictation or type your request.' : ' Please type your request.'),
+          (cloudAvailable ? ` Use ${dictationLabel} or type your request.` : ' Please type your request.'),
       );
       return;
     }
@@ -163,7 +169,7 @@ export function useVoice() {
           setAlternate(true);
           setIssue(
             'The browser’s speech service is not responding.' +
-              (cloudRef.current ? ' Use Gemini dictation or type instead.' : ' Please type instead.'),
+              (cloudRef.current ? ` Use ${labelRef.current} or type instead.` : ' Please type instead.'),
           );
           rec.abort();
           mic.current = null;
@@ -188,5 +194,5 @@ export function useVoice() {
     setInterim('');
   }
 
-  return { starting, listening, transcribing, alternate: alternate && cloudAvailable, interim, toggle, cancel, cloud };
+  return { starting, listening, transcribing, alternate: alternate && cloudAvailable, dictationLabel, interim, toggle, cancel, cloud };
 }

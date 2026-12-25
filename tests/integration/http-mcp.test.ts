@@ -712,6 +712,33 @@ describe('Genie over session → HTTP MCP', () => {
     }
     expect((await post(480001, 'yes')).status).toBe(413);
   });
+  it('validates /api/tts requests and disables cloud TTS when unconfigured', async () => {
+    const { userId } = await signUp(env.ctx, {
+      name: 'Speaker',
+      email: crypto.randomUUID() + '@example.com',
+      password: crypto.randomUUID(),
+      city: 'Bengaluru',
+      diet: 'veg',
+    });
+    const session = await createSession(env.ctx, userId);
+    const post = (body: object) =>
+      fetch(base + '/api/tts', {
+        method: 'POST',
+        body: JSON.stringify(body),
+        headers: {
+          'content-type': 'application/json',
+          'x-twiggy-client': 'web',
+          cookie: SESSION_COOKIE + '=' + session.token,
+        },
+      });
+    expect((await post({ text: '' })).status).toBe(400);
+    expect((await post({ text: 'a'.repeat(801) })).status).toBe(400);
+    if (!process.env.OPENAI_API_KEY || process.env.GENIE_MODE === 'rules' || process.env.OPENAI_TTS_ENABLED === 'false') {
+      const disabled = await post({ text: 'Hello from Twiggy', lang: 'en-IN' });
+      expect(disabled.status).toBe(503);
+      expect((await disabled.json()).error.code).toBe('TTS_UNAVAILABLE');
+    }
+  });
   async function together() {
     const host = await participant(),
       guest = await participant();

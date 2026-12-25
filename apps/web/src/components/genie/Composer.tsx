@@ -11,7 +11,7 @@ export function genieControl<T extends HTMLElement>(surface: GenieSurface, part:
 }
 
 export function Composer({ startVoice = false, surface }: { startVoice?: boolean; surface: GenieSurface }) {
-  const { draft, setDraft, send, genieBusy, issue, setIssue, lang, setLang, speaking, setSpeaking, speakingId, voiceReply, setVoiceReply, silence, user, snapshot } = useApp();
+  const { draft, setDraft, send, genieBusy, issue, setIssue, lang, setLang, speaking, setSpeaking, speakingId, voiceReply, setVoiceReply, silence, user, snapshot, meal } = useApp();
   // send() cannot run before the conversation has loaded; it would only keep the text as a draft.
   const loading = !snapshot;
   const voice = useVoice();
@@ -74,7 +74,7 @@ export function Composer({ startVoice = false, surface }: { startVoice?: boolean
         <button
           aria-pressed={speaking}
           onClick={() => {
-            if (!window.speechSynthesis) return setIssue('Spoken replies are unavailable in this browser.');
+            if (!window.speechSynthesis && !meal?.tts) return setIssue('Spoken replies are unavailable in this browser.');
             setSpeaking(!speaking);
           }}
         >
@@ -91,7 +91,7 @@ export function Composer({ startVoice = false, surface }: { startVoice?: boolean
         )}
         {!voice.listening && user && voice.alternate && (
           <button disabled={genieBusy} onClick={() => void voice.cloud()}>
-            Gemini dictation
+            {voice.dictationLabel}
           </button>
         )}
       </div>

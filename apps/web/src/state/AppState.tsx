@@ -25,8 +25,11 @@ export type Meal = {
   match: string;
   label: string;
   weather: { temperature: number; rain: boolean; forecast?: boolean } | null;
-  /** Whether the server can transcribe audio with Gemini. */
+  /** Whether the server can transcribe audio with OpenAI or Gemini. */
   dictation?: boolean;
+  dictationProvider?: 'openai' | 'gemini' | null;
+  /** Whether the server can synthesize spoken replies with OpenAI TTS. */
+  tts?: boolean;
 };
 export type Overlay =
   | { kind: 'cart' }
@@ -143,6 +146,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const gen = useRef(0);
   const aloud = useRef(false);
   const voiceReplyRef = useRef(false);
+  const mealRef = useRef<Meal | undefined>(meal);
+  mealRef.current = meal;
+  const ttsAudioRef = useRef<HTMLAudioElement | null>(null);
+  const ttsUrlRef = useRef<string | null>(null);
+  const ttsAbortRef = useRef<AbortController | null>(null);
   const pendingText = useRef('');
   const overlayRef = useRef<Overlay>(overlay);
   overlayRef.current = overlay;
@@ -181,6 +189,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
 
   const silence = useCallback(() => {
+    ttsAbortRef.current?.abort();
+    ttsAbortRef.current = null;
+    if (ttsAudioRef.current) {
+      ttsAudioRef.current.pause();
+      ttsAudioRef.current.src = '';
+      ttsAudioRef.current = null;
+    }
+    if (ttsUrlRef.current) {
+      URL.revokeObjectURL(ttsUrlRef.current);
+      ttsUrlRef.current = null;
+    }
     window.speechSynthesis?.cancel();
     setSpeakingId(null);
   }, []);
@@ -197,14 +216,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     },
     [silence, setVoiceReply],
   );
-  const speak = useCallback(
-    (text: string, id = 'manual') => {
-      if (!text.trim() || !window.speechSynthesis) {
+  const speakBrowser = useCallback(
+    (formatted: string, id: string) => {
+      if (!window.speechSynthesis) {
+        setSpeakingId((cur) => (cur === id ? null : cur));
         setIssue('Spoken replies are unavailable in this browser.');
         return;
       }
       window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(formatForSpeech(text));
+      const u = new SpeechSynthesisUtterance(formatted);
       u.lang = lang;
       const voices = window.speechSynthesis.getVoices();
       const target = lang.toLowerCase().replace('_', '-');
@@ -222,6 +242,58 @@ export function AppProvider({ children }: { children: ReactNode }) {
       window.speechSynthesis.speak(u);
     },
     [lang],
+  );
+  const speak = useCallback(
+    (text: string, id = 'manual') => {
+      const formatted = formatForSpeech(text);
+      if (!formatted) return;
+      if (!mealRef.current?.tts) {
+        speakBrowser(formatted, id);
+        return;
+      }
+      silence();
+      const controller = new AbortController();
+      ttsAbortRef.current = controller;
+      setSpeakingId(id);
+      void (async () => {
+        try {
+          const r = await fetch('/api/tts', {
+            method: 'POST',
+            headers: webHeaders,
+            body: JSON.stringify({ text: formatted.slice(0, 800), lang: lang === 'hi-IN' ? 'hi-IN' : 'en-IN' }),
+            signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]),
+          });
+          if (!r.ok) throw new Error('tts status ' + r.status);
+          const blob = await r.blob();
+          if (controller.signal.aborted) return;
+          const url = URL.createObjectURL(blob);
+          ttsUrlRef.current = url;
+          const audio = new Audio(url);
+          ttsAudioRef.current = audio;
+          const cleanup = () => {
+            if (ttsAudioRef.current === audio) ttsAudioRef.current = null;
+            if (ttsUrlRef.current === url) {
+              URL.revokeObjectURL(url);
+              ttsUrlRef.current = null;
+            }
+            setSpeakingId((cur) => (cur === id ? null : cur));
+          };
+          audio.onended = cleanup;
+          audio.onerror = () => {
+            cleanup();
+            if (!controller.signal.aborted) speakBrowser(formatted, id);
+          };
+          await audio.play();
+        } catch {
+          if (controller.signal.aborted) return;
+          // Seamlessly fall back to free browser speechSynthesis on any provider or autoplay failure.
+          speakBrowser(formatted, id);
+        } finally {
+          if (ttsAbortRef.current === controller) ttsAbortRef.current = null;
+        }
+      })();
+    },
+    [lang, silence, speakBrowser],
   );
 
   const expire = useCallback(() => {
@@ -591,7 +663,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             if (type === 'done') complete = true;
           }
         }
-        if (complete && speakThis && answer && window.speechSynthesis) {
+        if (complete && speakThis && answer && (window.speechSynthesis || mealRef.current?.tts)) {
           speak(answer, 'live');
         }
         if (!complete) throw Error('Connection interrupted. Check your orders before trying again.');

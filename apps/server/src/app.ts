@@ -1,4 +1,5 @@
 import { dictationAvailable, DictationUnavailable, transcribe } from './genie/dictation.js';
+import { synthesize, ttsAvailable, TtsUnavailable } from './genie/tts.js';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import cookieParser from 'cookie-parser';
 import { rateLimit } from 'express-rate-limit';
@@ -216,6 +217,37 @@ export function createApp(ctx: CommerceContext, config: ServerConfig, log: (msg:
       } catch (e) {
         if (e instanceof DictationUnavailable) return fail(503, 'DICTATION_UNAVAILABLE', 'Cloud dictation is turned off on this server.');
         return fail(503, 'PROVIDER_UNAVAILABLE', 'The transcription service did not respond.');
+      }
+    }),
+  );
+
+  app.post(
+    '/api/tts',
+    browserGuard,
+    authed,
+    rateLimit({ windowMs: 60000, limit: 20, keyGenerator: (req: AuthedRequest) => req.userId! }),
+    (req: AuthedRequest, res, next) => {
+      if (req.authVia !== 'session') return res.sendStatus(403);
+      next();
+    },
+    wrap(async (req, res) => {
+      res.set('Cache-Control', 'no-store');
+      const fail = (status: number, code: string, message: string) =>
+        res.status(status).json({ error: { code, message, retryable: status >= 500, next_actions: [] } });
+      const parsed = z
+        .object({
+          text: z.string().trim().min(1).max(800),
+          lang: z.enum(['en-IN', 'hi-IN']).optional(),
+        })
+        .safeParse(req.body);
+      if (!parsed.success) return fail(400, 'VALIDATION_ERROR', 'Invalid speech request.');
+      if (!ttsAvailable()) return fail(503, 'TTS_UNAVAILABLE', 'Cloud voice playback is turned off on this server.');
+      try {
+        const audio = await synthesize(parsed.data.text, parsed.data.lang ?? 'en-IN');
+        res.set('Content-Type', 'audio/mpeg').send(audio);
+      } catch (e) {
+        if (e instanceof TtsUnavailable) return fail(503, 'TTS_UNAVAILABLE', 'Cloud voice playback is turned off on this server.');
+        return fail(503, 'PROVIDER_UNAVAILABLE', 'The voice service did not respond.');
       }
     }),
   );

@@ -172,8 +172,8 @@ function ChatOrderCard({ orderId, order, offline, onOpen }: { orderId: string; o
 }
 
 export function Conversation({ compact = false }: { compact?: boolean }) {
-  const { snapshot, live, send, genieBusy, orders, offline, close, speakingId, speak, silence } = useApp();
-  const canSpeak = typeof window !== 'undefined' && !!window.speechSynthesis;
+  const { snapshot, live, send, genieBusy, orders, offline, close, speakingId, speak, silence, meal } = useApp();
+  const canSpeak = typeof window !== 'undefined' && (!!window.speechSynthesis || meal?.tts === true);
   const feed = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const [away, setAway] = useState(false);
