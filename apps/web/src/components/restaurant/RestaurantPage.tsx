@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Clock3, MapPin, Search, ShieldAlert, ShoppingBag, Sparkles, Star, UsersRound } from 'lucide-react';
+import { ArrowLeft, Clock3, MapPin, Search, ShieldAlert, ShieldCheck, ShoppingBag, SlidersHorizontal, Sparkles, Star, UsersRound } from 'lucide-react';
 import type { GetMenuOutput, SearchRestaurantsOutput } from '@twiggy/contracts';
 import { useApp } from '../../state/AppState.js';
 import { activeCount, toSearchParams, useDiscovery } from '../../state/discovery.js';
 import { api, query } from '../../services/api.js';
-import { allergenLabel, etaRange, rupees } from '../../services/format.js';
+import { allergenLabel, baseDishName, DIETS, etaRange, rupees } from '../../services/format.js';
 import { coverConflicts, useImageMaps } from '../../services/images.js';
 import { navigate } from '../../services/router.js';
 import { AddControl } from '../dishes/AddControl.js';
@@ -81,6 +81,15 @@ export function RestaurantPage({ id }: { id: string }) {
   const etas = dishes.filter((d) => d.eligible && d.eta_minutes !== null).map((d) => d.eta_minutes!);
   const conflict = r ? coverConflicts(r.restaurant_id, user.profile.diet) : false;
   const firstEligible = dishes.find((d) => d.eligible)?.dish_id ?? null;
+  const uniqueBaseCount = useMemo(
+    () => new Set((menu?.dishes ?? []).map((d) => baseDishName(d.name))).size,
+    [menu],
+  );
+  const blockedByProfile = menu ? Math.max(0, menu.total_dishes - menu.eligible_dishes) : 0;
+  const profileSummary = [
+    DIETS[user.profile.diet] ?? user.profile.diet,
+    ...user.profile.allergens.map((a) => 'No ' + allergenLabel(a).toLowerCase()),
+  ].join(' · ');
   const filterSummary = [
     filters.query,
     filters.cuisine,
@@ -204,12 +213,50 @@ export function RestaurantPage({ id }: { id: string }) {
               Only dishes I can order
             </button>
           </div>
+          {menu && r?.accepting_orders && blockedByProfile > 0 && (
+            <div className="menu-banner safety-banner" role="note">
+              <span className="menu-banner-icon" aria-hidden="true">
+                {menu.eligible_dishes === 0 ? <ShieldAlert size={16} /> : <ShieldCheck size={16} />}
+              </span>
+              <div className="menu-banner-copy">
+                <strong>
+                  {menu.eligible_dishes === 0
+                    ? `No items match your saved profile here`
+                    : `${menu.eligible_dishes} orderable · ${blockedByProfile} filtered by your saved profile`}
+                </strong>
+                <span>{profileSummary}</span>
+              </div>
+              <button
+                type="button"
+                className="menu-banner-action"
+                onClick={() => open({ kind: 'profile', section: 'preferences' })}
+              >
+                Edit Food preferences
+              </button>
+            </div>
+          )}
+          {menu && matches && matchOnly && (
+            <div className="menu-banner filter-banner" role="status">
+              <span className="menu-banner-icon" aria-hidden="true">
+                <SlidersHorizontal size={15} />
+              </span>
+              <div className="menu-banner-copy">
+                <strong>
+                  Showing {dishes.length} of {menu.total_dishes} items matching your home filters
+                </strong>
+                <span className="menu-filter-summary">{filterSummary}</span>
+              </div>
+              <button type="button" className="menu-banner-action" onClick={() => setMatchOnly(false)}>
+                Show all {menu.total_dishes} items
+              </button>
+            </div>
+          )}
           {menu && (
             <div className="menu-result-count">
               <span role="status">
-                {dishes.length} of {menu.dishes.length} dishes
+                {dishes.length} of {menu.dishes.length} items
+                {uniqueBaseCount > 0 && uniqueBaseCount < menu.total_dishes ? ` · ${uniqueBaseCount} dish types` : ''}
               </span>
-              {matches && matchOnly && <span className="menu-filter-summary">{filterSummary}</span>}
               {matches && (
                 <button
                   aria-pressed={matchOnly}

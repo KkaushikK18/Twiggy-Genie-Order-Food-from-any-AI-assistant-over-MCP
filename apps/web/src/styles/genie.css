@@ -941,3 +941,50 @@
     font-size: 9.5px;
   }
 }
+
+/* Rich markdown formatting for Genie replies */
+.rich-text {
+  display: grid;
+  gap: 8px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.rich-text > p,
+.rich-text > ul,
+.rich-text > ol,
+.rich-text > h4 {
+  margin: 0;
+}
+.rich-text strong {
+  font-weight: 700;
+  color: var(--ink);
+}
+.rich-text em {
+  font-style: italic;
+}
+.rich-text code {
+  font-size: 0.9em;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: #f3effa;
+  color: #4f2592;
+}
+.rich-text .md-heading {
+  font: 750 14px var(--font-jakarta), sans-serif;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+  margin-top: 2px;
+}
+.rich-text ul,
+.rich-text ol {
+  padding-left: 20px;
+  display: grid;
+  gap: 4px;
+}
+.rich-text li {
+  padding-left: 2px;
+}
+.rich-text li::marker {
+  color: var(--iris);
+  font-weight: 700;
+}

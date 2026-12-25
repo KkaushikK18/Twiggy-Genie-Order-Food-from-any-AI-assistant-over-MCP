@@ -8,6 +8,7 @@ import { navigate } from '../../services/router.js';
 import { CheckoutReview } from '../checkout/CheckoutReview.js';
 import { DietMark, DishPhoto } from '../shared/bits.js';
 import { genieControl } from './Composer.js';
+import { RichText } from './Markdown.js';
 
 function Trace({ steps, mode, live = false }: { steps: (Step | Exchange['tools'][number])[]; mode?: string; live?: boolean }) {
   const fallback = mode === 'Local fallback' && (
@@ -246,7 +247,7 @@ export function Conversation({ compact = false }: { compact?: boolean }) {
               <div className="genie-reply">
                 <img className="avatar" src={MASCOT.small} alt="" width={28} height={28} />
                 <div className="reply-body">
-                  <p>{e.answer}</p>
+                  <RichText text={e.answer} />
                   {canSpeak && e.answer && (
                     <div className="reply-audio">
                       <button
@@ -338,7 +339,7 @@ export function Conversation({ compact = false }: { compact?: boolean }) {
                 <Trace steps={live.steps} live />
                 {live.answer ? (
                   <>
-                    <p>{live.answer}</p>
+                    <RichText text={live.answer} />
                     {speakingId === 'live' && (
                       <div className="reply-audio">
                         <button type="button" className="listen-button playing" aria-label="Stop reading reply" onClick={silence}>

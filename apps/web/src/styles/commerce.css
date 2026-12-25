@@ -710,3 +710,88 @@
   white-space: normal;
   max-width: calc(100% - 22px);
 }
+
+/* Transparent profile & home-filter banners on restaurant menus */
+.menu-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: #fff;
+  font-size: 13px;
+}
+.menu-banner.safety-banner {
+  border-color: #f0dfc2;
+  background: #fffaf1;
+  color: #5c3a06;
+}
+.menu-banner.filter-banner {
+  border-color: #d9ccf6;
+  background: #faf7ff;
+  color: #3d1d74;
+}
+.menu-banner-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 80%);
+}
+.menu-banner.safety-banner .menu-banner-icon {
+  color: #9a5b08;
+}
+.menu-banner.filter-banner .menu-banner-icon {
+  color: var(--iris);
+}
+.menu-banner-copy {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.menu-banner-copy strong {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.menu-banner-copy span {
+  font-size: 12px;
+  opacity: 0.88;
+  overflow-wrap: anywhere;
+}
+.menu-banner-copy .menu-filter-summary {
+  order: 0;
+  flex-basis: auto;
+  color: inherit;
+}
+.menu-banner-action {
+  flex: 0 0 auto;
+  min-height: 34px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  background: #fff;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.menu-banner-action:hover {
+  background: rgb(255 255 255 / 60%);
+}
+@media (max-width: 600px) {
+  .menu-banner {
+    flex-wrap: wrap;
+    padding: 11px 12px;
+  }
+  .menu-banner-action {
+    width: 100%;
+    text-align: center;
+  }
+}
