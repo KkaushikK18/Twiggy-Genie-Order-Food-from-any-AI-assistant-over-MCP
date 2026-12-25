@@ -163,6 +163,14 @@ describe('Gemini conversational agent', () => {
     expect(state.seenIds).toEqual(['D0100']);
     expect(tools.call).toHaveBeenCalledWith('search_restaurants', { veg_type: 'nonveg' });
     expect(emit).toHaveBeenCalledWith('model.completed', expect.objectContaining({ steps: 2 }));
+    // Empty/default noise fields are stripped from the tool response while real facts stay intact.
+    const secondPayload = JSON.parse(String(fetchMock.mock.calls[1][1].body));
+    const toolResult = JSON.stringify(secondPayload.contents.at(-1).parts[0].functionResponse.response);
+    expect(toolResult).not.toContain('blocked_reasons');
+    expect(toolResult).not.toContain('about_withheld');
+    expect(toolResult).not.toContain('open_now');
+    expect(toolResult).toContain('Chicken Chettinad');
+    expect(toolResult).toContain('eta_minutes');
     // Tool declarations never expose place_order.
     const body = JSON.parse(String(fetchMock.mock.calls[0][1].body));
     const toolNames = body.tools[0].functionDeclarations.map((d: { name: string }) => d.name);
@@ -1207,6 +1215,8 @@ describe('Gemini conversational agent', () => {
     expect(normalizeSearchInput({ query: 'spicy paneer' })).toEqual({ query: 'paneer', min_spice: 3 });
     expect(normalizeSearchInput({ query: 'kuch meetha' })).toEqual({ cuisine: 'Desserts' });
     expect(normalizeSearchInput({ query: 'sweet' })).toEqual({ cuisine: 'Desserts' });
+    expect(normalizeSearchInput({ query: 'light lunch' })).toEqual({});
+    expect(normalizeSearchInput({ query: 'light dosa lunch' })).toEqual({ query: 'dosa' });
     // Preserves real restaurant names containing "Sweet"
     expect(normalizeSearchInput({ query: 'Sweet Corner 85' })).toEqual({ query: 'Sweet Corner 85' });
 

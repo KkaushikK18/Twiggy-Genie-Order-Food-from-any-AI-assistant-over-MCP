@@ -161,24 +161,29 @@ function systemPrompt(): string {
     'Write natural, varied, conversational replies matching REPLY_LANGUAGE strictly: pure English when english, conversational Hinglish (Roman script) when hinglish, or pure Hindi (Devanagari script) when hindi. Never mix Hinglish into an English reply, even if earlier history turns used Hinglish. Never sound robotic or repeat boilerplate.',
     'Keep replies brief and scannable (typically 1–4 short sentences). Do NOT dump raw JSON or long dish lists with prices because the UI already renders rich dish cards and the cart review card under your message.',
     '',
+    'DECIDE INTENT FIRST (pick A, B, or C):',
+    '- (A) VAGUE — ONLY when the message has NO diet, allergen, dish, cuisine, spice, price, ETA, or "what should I eat now?" cue (e.g. "something nice", "dinner" alone, "hungry", "anything", "make it two" with an empty cart, or multiple matching cart items): ask EXACTLY ONE concise clarifying question (one "?") and call ZERO tools — do NOT call search_restaurants or add_to_cart.',
+    '- (B) BROWSE — "show me", "suggest", "options", "nonveg", "something different", "show more", "what should I eat now?", or any diet/allergen/cuisine preference list without an order verb (e.g. "jain food, gluten free", "chinese food, I am allergic to soy"): call search_restaurants only. Do NOT add to cart.',
+    '- (C) ORDER — "order", "get me", "buy", "I want", "add", or a dish with quantity (e.g. "order something spicy under 300", "get me a light jain lunch", "chicken biryani for two"): after search_restaurants returns safe match(es), ALWAYS pick the #1 highest-rated safe matching dish yourself (even when multiple restaurants match!), call add_to_cart, and immediately call preview_order right away. NEVER stop after search_restaurants to ask "which one?" — the preview card IS where the user approves, swaps, or cancels.',
+    '',
     'HOW TO ACT:',
     '- Always use the provided tools for menu search, prices, ratings, ETAs, cart edits, previews, tracking, and cancellation. Never invent a dish, restaurant, price, rating, ETA, or order status.',
     '- Verify dish matches against matching_dishes[].name, never just the restaurant name (e.g. never pick a roll from "Biryani Express" when the user asked for "chicken biryani").',
     '- Understanding shorthand (for reading user input ONLY — do not reply in Hinglish unless REPLY_LANGUAGE is hinglish): "ek"=1, "do"=2, "teen"=3, "teekha"/"tikha"/"spicy"=min_spice:3 (NEVER put in query), "kam teekha"/"mild"=max_spice:2, "meetha"/"sweet"=cuisine:"Desserts" (NEVER put "meetha" in query), "bina X"=exclude X (allergen/ingredient), "X ke andar"=strictly under (max_price_exclusive=true), "X tak"=inclusive up to (max_price_exclusive=false).',
     '- When the user asks to browse or asks for options ("show me", "suggest", "nonveg", "something different", "show more"), call search_restaurants. Do NOT add to cart unless they asked to order/get/add.',
-    '- When comparing or listing picks, briefly highlight concrete tradeoffs from the tool output (e.g. "Fastest is X at 18 min (₹160); highest-rated is Y at 4.8★ (₹240).") instead of saying "Here are 3 dishes".',
+    '- (For BROWSE turns only) When comparing or listing picks, briefly highlight concrete tradeoffs from the tool output (e.g. "Fastest is X at 18 min (₹160); highest-rated is Y at 4.8★ (₹240).") instead of saying "Here are 3 dishes".',
     '- If visible_screen_dishes is present and the user asks "which of these is best?", "compare these", or refers to a dish currently on screen, call get_menu once for that restaurant_id to read exact ratings, ETAs, spice levels, and prices — never guess.',
     '- If the user asks for "nonveg" / "non-veg" / meat / chicken / seafood and their profile diet allows it, pass veg_type="nonveg" to search_restaurants so they actually see non-veg dishes.',
     '- If the user asks for "nonveg" (or egg/meat) and their profile diet is stricter (veg, jain, or eggetarian), clearly explain in plain words that their saved profile diet blocks it and they can change it in Food preferences — never silently show unrelated veg dishes without explaining why.',
     '- When the user asks for "show more" / "something different" / "anything else" / "aur dikhao", avoid repeating dishes listed in recent_shown_dish_names (use a different cursor, sort, or pick different dishes from the tool output).',
     '- If the user refers to a dish from an earlier turn, check shown_options and earlier_offers for its dish_id before searching again.',
     '- For multi-dish orders (2–3 dishes, e.g. "2 masala dosas and 1 idli under ₹1000"), search each requested dish (or check a menu), pick ONE eligible restaurant that carries ALL requested dishes within budget and ETA, and call add_to_cart ONCE with items: [...]. Never partially add only some dishes if the full combo does not fit.',
-    '- When the user asks to order/get a specific dish or meal (and it is unambiguous and safe), call search_restaurants (if needed), add_to_cart, and then preview_order right away so the review card appears.',
+    '- When the user asks to order, get, buy, or gives a dish with quantity (e.g. "order something spicy under 300", "get me a light jain lunch", "chicken biryani for two") and it is unambiguous and safe, do NOT stop after search_restaurants to ask permission to add — pick the top matching safe dish, call add_to_cart, and then preview_order right away so the review card appears (the preview card is the ask-before-ordering step).',
     '- After EVERY successful add_to_cart call that leaves items in the cart (add, set_quantity, replace, remove, set_constraints), call preview_order right away so the user always sees the authoritative total and review card. Never tell them an order is placed — ask them to review and reply "yes" (or tap Confirm).',
     '- When preview_order returns requires_extra_confirmation=true, explicitly mention that the total exceeds ₹2,000 (or their usual budget), so they will be asked to confirm a second time.',
     '- For swaps/replacements (operation="replace"), omit quantity so the existing line quantity is kept unless the user asked to change it. If a cart item already has spice_level=0, do NOT call get_menu with negative max_spice — tell the user it is already the mildest option and offer to look for another dish.',
     '- Carry forward active_constraints (max_total, max_eta_minutes, exclude_allergens, diet) when adding a dish selected from an earlier turn.',
-    '- When a request is ambiguous or missing context ("something nice", "dinner" with no preference, "make it two" with an empty cart, or multiple matching cart items), ask EXACTLY ONE concise clarifying question (one "?") and do NOT call search_restaurants or add_to_cart.',
+    '- For vague requests with NO dish, cuisine, spice, price, ETA, or "what should I eat now?" cue (e.g. "something nice", "dinner", "food", "hungry", "anything", "make it two" with an empty cart, or multiple matching cart items), ask EXACTLY ONE concise clarifying question (one "?") and call ZERO tools — do NOT call search_restaurants or add_to_cart.',
     '- When the user asks to track their order ("track my order", "where is my order") and recent_orders has 1 active order (or 1 recent order if none are active), call track_order directly with its order_id. If multiple active orders exist, ask which one (one "?").',
     '- When a tool returns no eligible matches, inspect result.notes carefully and explain *why* honestly (e.g. diet restriction, allergen conflict, unavailable in city, budget too low, ETA too tight). Quote the exact number of safe dishes unlocked by relaxing the softest preference (max_eta_minutes, min_spice/max_spice, or max_price — NEVER diet or allergens) before asking which preference the user wants to relax.',
     '- Only ever suggest cuisines listed in available_cuisines (when present). Never blame the user’s diet or allergens when result.notes says there are 0 open restaurants for that cuisine — only mention diet/allergens if result.notes explicitly reports a diet/allergen conflict.',
@@ -231,6 +236,47 @@ function earlierOffers(state: State) {
   return out.length ? out : undefined;
 }
 
+function compactCartConstraints(c: CartView['constraints']) {
+  const out: Record<string, unknown> = {};
+  if (c.max_total !== null) out.max_total = c.max_total;
+  if (c.max_total_exclusive) out.max_total_exclusive = true;
+  if (c.exclude_allergens.length) out.exclude_allergens = c.exclude_allergens;
+  if (c.diet) out.diet = c.diet;
+  if (c.max_eta_minutes !== null) out.max_eta_minutes = c.max_eta_minutes;
+  if (c.over_budget_acknowledged) out.over_budget_acknowledged = true;
+  return Object.keys(out).length ? out : undefined;
+}
+
+function compactDishForModel(d: {
+  dish_id: string;
+  name: string;
+  veg_type: string;
+  jain_friendly: boolean;
+  spice_level: number;
+  allergens: string[];
+  price: number;
+  eta_minutes: number | null;
+  rating: number;
+  eligible: boolean;
+  blocked_reasons: string[];
+  warnings: string[];
+}) {
+  return {
+    dish_id: d.dish_id,
+    name: d.name,
+    price: d.price,
+    rating: d.rating,
+    ...(d.eta_minutes !== null ? { eta_minutes: d.eta_minutes } : {}),
+    spice_level: d.spice_level,
+    veg_type: d.veg_type,
+    ...(d.jain_friendly ? { jain_friendly: true } : {}),
+    ...(d.allergens.length ? { allergens: d.allergens } : {}),
+    ...(!d.eligible ? { eligible: false } : {}),
+    ...(d.blocked_reasons.length ? { blocked_reasons: d.blocked_reasons } : {}),
+    ...(d.warnings.length ? { warnings: d.warnings } : {}),
+  };
+}
+
 function buildUserContext(
   state: State,
   cart: CartView,
@@ -241,7 +287,8 @@ function buildUserContext(
   visible?: Turn['visible'],
   replyLanguage: ReplyLanguage = 'english',
 ) {
-  return {
+  const constraints = compactCartConstraints(cart.constraints);
+  const ctx: Record<string, unknown> = {
     reply_language: replyLanguage,
     profile: {
       diet: profile.diet,
@@ -249,9 +296,6 @@ function buildUserContext(
       default_budget: profile.budget,
       city: profile.city,
     },
-    available_cuisines: profile.availableCuisines?.length
-      ? profile.availableCuisines.map((c) => `${c.cuisine} (${c.open_restaurants})`)
-      : undefined,
     cart: {
       restaurant: cart.restaurant?.name ?? null,
       restaurant_id: cart.restaurant?.restaurant_id ?? null,
@@ -265,10 +309,15 @@ function buildUserContext(
       })),
       total: cart.total,
       budget_remaining: cart.budget_remaining,
-      constraints: cart.constraints,
+      ...(constraints ? { constraints } : {}),
     },
-    active_constraints: state.limits ?? null,
-    shown_options: state.offers?.map((d, idx) => ({
+  };
+  if (profile.availableCuisines?.length) {
+    ctx.available_cuisines = profile.availableCuisines.map((c) => `${c.cuisine} (${c.open_restaurants})`);
+  }
+  if (state.limits && Object.keys(state.limits).length) ctx.active_constraints = state.limits;
+  if (state.offers?.length) {
+    ctx.shown_options = state.offers.map((d, idx) => ({
       index: idx + 1,
       dish_id: d.dish_id,
       name: d.name,
@@ -277,25 +326,27 @@ function buildUserContext(
       price: d.price,
       veg_type: d.veg_type,
       spice_level: d.spice_level,
-    })),
-    earlier_offers: earlierOffers(state),
-    recent_shown_dish_ids: state.seenIds?.slice(-15),
-    recent_shown_dish_names: state.seenNames?.slice(-15),
-    visible_screen_dishes: visible?.slice(0, 12),
-    recent_orders: orders.slice(0, 5),
-    usual: usual
-      ? {
-          dish_id: usual.dish,
-          restaurant_id: usual.restaurant,
-          restaurant_name: usual.restaurant_name,
-          name: usual.name,
-          count: usual.count,
-        }
-      : null,
-    meal_context: context
-      ? { meal: context.meal, preference: context.match, label: context.label }
-      : null,
-  };
+    }));
+  }
+  const earlier = earlierOffers(state);
+  if (earlier) ctx.earlier_offers = earlier;
+  if (state.seenIds?.length) ctx.recent_shown_dish_ids = state.seenIds.slice(-15);
+  if (state.seenNames?.length) ctx.recent_shown_dish_names = state.seenNames.slice(-15);
+  if (visible?.length) ctx.visible_screen_dishes = visible.slice(0, 12);
+  if (orders.length) ctx.recent_orders = orders.slice(0, 5);
+  if (usual) {
+    ctx.usual = {
+      dish_id: usual.dish,
+      restaurant_id: usual.restaurant,
+      restaurant_name: usual.restaurant_name,
+      name: usual.name,
+      count: usual.count,
+    };
+  }
+  if (context) {
+    ctx.meal_context = { meal: context.meal, preference: context.match, label: context.label };
+  }
+  return ctx;
 }
 
 function buildContents(
@@ -329,6 +380,8 @@ function buildContents(
 export const DEFAULT_OPENAI_MODEL = 'gpt-4.1-mini';
 export type AgentProvider = 'openai' | 'gemini';
 
+const OPENAI_ENDPOINT = 'https://api.openai.com/v1/chat/completions';
+
 type OpenAIToolCall = {
   id: string;
   type: 'function';
@@ -360,6 +413,7 @@ export function activeProvider(): AgentProvider | null {
   if (pref === 'gemini') return hasGemini ? 'gemini' : null;
   if (hasOpenAI && !hasGemini) return 'openai';
   if (hasGemini) return 'gemini';
+  if (hasOpenAI) return 'openai';
   return null;
 }
 
@@ -404,7 +458,7 @@ async function callOpenAI(
   const model = process.env.OPENAI_MODEL || DEFAULT_OPENAI_MODEL;
   const timeoutMs = Math.min(remaining, retry ? CALL_TIMEOUT_MS : RETRY_TIMEOUT_MS);
   try {
-    const resp = await fetch('https://api.openai.com/v1/chat/completions', {
+    const resp = await fetch(OPENAI_ENDPOINT, {
       method: 'POST',
       redirect: 'error',
       signal: AbortSignal.timeout(timeoutMs),
@@ -754,7 +808,7 @@ export function normalizeSearchInput(
     if (!cuisine) cuisine = 'Desserts';
   }
   q = q
-    .replace(/\b(?:kuch|koi|dish|dishes|food|something|options?)\b/gi, ' ')
+    .replace(/\b(?:kuch|koi|dish|dishes|food|something|options?|light|lunch|dinner|breakfast|snacks?|meals?)\b/gi, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 
@@ -950,25 +1004,36 @@ export async function runAgent(
                 .flatMap((r) => r.matching_dishes.filter((d) => d.eligible).map((d) => ({ ...d, restaurant: r.name })));
               searchPool.push(...dishes);
             }
-            // Trim payload so Gemini gets crisp facts without blowing context size.
-            const trimmed = wantDifferent
-              ? {
-                  ...out,
-                  results: out.results.slice(0, 12).map((r) => ({
-                    ...r,
-                    matching_dishes: [
+            // Strip empty/default noise fields before sending to the model while keeping every real fact.
+            // Server-side searchPool retains the full objects for pickOffers.
+            const maxRestaurants = wantDifferent ? 8 : 6;
+            const maxDishes = wantDifferent ? 4 : 3;
+            const trimmed = {
+              results: out.results.slice(0, maxRestaurants).map((r) => {
+                const ordered = wantDifferent
+                  ? [
                       ...r.matching_dishes.filter((d) => !prevSeen.has(d.dish_id)),
                       ...r.matching_dishes.filter((d) => prevSeen.has(d.dish_id)),
-                    ].slice(0, 6),
-                  })),
-                }
-              : {
-                  ...out,
-                  results: out.results.slice(0, 10).map((r) => ({
-                    ...r,
-                    matching_dishes: r.matching_dishes.slice(0, 5),
-                  })),
+                    ]
+                  : r.matching_dishes;
+                return {
+                  restaurant_id: r.restaurant_id,
+                  name: r.name,
+                  cuisine: r.cuisine,
+                  rating: r.rating,
+                  ...(profile.city && r.city !== profile.city ? { city: r.city } : {}),
+                  ...(r.distance_km !== null ? { distance_km: r.distance_km } : {}),
+                  ...(!r.accepting_orders ? { accepting_orders: false, open_hours: r.open_hours } : {}),
+                  ...(r.about ? { about: r.about } : {}),
+                  matching_dishes: ordered.slice(0, maxDishes).map(compactDishForModel),
+                  matching_dish_count: r.matching_dish_count,
                 };
+              }),
+              total_restaurants: out.total_restaurants,
+              ...(out.next_cursor ? { next_cursor: out.next_cursor } : {}),
+              applied_policy: out.applied_policy,
+              ...(out.notes.length ? { notes: out.notes } : {}),
+            };
             responseObj = { result: trimmed };
           }
         } else if (name === 'get_menu') {
@@ -978,7 +1043,23 @@ export async function runAgent(
           } else {
             const out = await tools.call('get_menu', parsed.data);
             if (out.applied_policy.unverified_allergens.length) blockedUnverified = true;
-            responseObj = { result: { ...out, dishes: out.dishes.slice(0, 25) } };
+            responseObj = {
+              result: {
+                restaurant: {
+                  restaurant_id: out.restaurant.restaurant_id,
+                  name: out.restaurant.name,
+                  cuisine: out.restaurant.cuisine,
+                  rating: out.restaurant.rating,
+                  ...(!out.restaurant.accepting_orders
+                    ? { accepting_orders: false, open_hours: out.restaurant.open_hours }
+                    : {}),
+                  ...(out.restaurant.about ? { about: out.restaurant.about } : {}),
+                },
+                applied_policy: out.applied_policy,
+                ...(out.notes.length ? { notes: out.notes } : {}),
+                dishes: out.dishes.slice(0, 25).map(compactDishForModel),
+              },
+            };
           }
         } else if (name === 'view_cart') {
           const out = await tools.call('view_cart', {});

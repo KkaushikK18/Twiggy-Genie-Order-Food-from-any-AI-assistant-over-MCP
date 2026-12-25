@@ -15,6 +15,7 @@ Last updated 2026-12-25. [Render service](https://twiggy-genie-f7qw.onrender.com
   - Replaced the raw inline live tool table with a friendly animated thinking pill (`LiveThinking`) plus a collapsed `View live steps` drawer, leaving the completed `How Genie helped` trace intact.
 - **CI browser fix (`4819ae9`):** Updated `scripts/genie-browser.mjs` selector from `.reply-body > p` to `.reply-body .rich-text p` for `RichText` rendering.
 - **Local verification (2026-12-25):** `npm run typecheck` passed, `npm run build:web` passed, `npm test` passed (**11/11 files, 155/155 tests** on local PostgreSQL 18 `:5433`).
+- **OpenAI `gpt-4.1-mini` live 40-intent eval (2026-12-25):** **33/40 strict** (**94.3% of the 35 feasible intents**), **40/40 model responses**, **0 provider failures (`429`/timeout)**, **0 constraint violations**, `2.2` mean MCP calls, `3,327 / 2,882 / 6,596 ms` mean/p50/p95 latency, `$0.1657` list-price est. (`400,342` input / `3,481` output tokens across `88` calls). Remaining non-catalogue misses: `#2` (showed 3 safe Jain options and asked which to add) and `#24` (safe zero-match soy-free refusal wording missed grader regex). Added noise-only tool JSON trimming, `(A) VAGUE / (B) BROWSE / (C) ORDER` intent rules, and meal-word stripping in `normalizeSearchInput()`.
 
 ### Day 4–5 & conversational Genie updates (2026-12-23 – 2026-12-24)
 

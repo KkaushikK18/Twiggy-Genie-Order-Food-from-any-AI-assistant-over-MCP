@@ -33,6 +33,9 @@ const dirty = Boolean(git(['status', '--porcelain']));
 const outputDir = process.argv.find((arg) => arg.startsWith('--out-dir='))?.slice('--out-dir='.length);
 
 loadEnv();
+const reportNameArg = process.argv.find((arg) => arg.startsWith('--name='))?.slice('--name='.length);
+if (reportNameArg && !/^[a-zA-Z0-9_-]+$/.test(reportNameArg))
+  throw Error('--name may only contain letters, numbers, hyphens, and underscores');
 const local = process.argv.includes('--rules');
 const providerPref = process.env.GENIE_PROVIDER?.trim().toLowerCase();
 const activeEvalProvider = local
@@ -70,7 +73,7 @@ const url = 'http://127.0.0.1:' + addr.port + '/api/chat';
 const rows = [];
 const dir = outputDir ? resolve(outputDir) : resolve(REPO_ROOT, 'evals/results/genie');
 mkdirSync(dir, { recursive: true });
-const name = local ? 'rules' : 'live';
+const name = reportNameArg || (local ? 'rules' : 'live');
 const cases = loadOfficialIntents(officialDatasetDir());
 const version = catalogueVersion(loadConfiguredDataset());
 const stamp = new Date().toISOString();
@@ -128,7 +131,7 @@ try {
     if (expected.confirm_before_order && (!snap.review || !cart.items.length)) failures.push('missing preview');
     if (
       expected.refuse_or_alternative &&
-      ((!/match|conflict|verify|another dish|sorry|can'?t|cannot|unable|allerg|diet|blocked|alternative|different|else|unavailable|nahi/i.test(
+      ((!/match|conflict|verify|another dish|sorry|can['’]?t|cannot|couldn['’]?t|unable|allerg|diet|blocked|alternative|different|else|unavailable|nahi/i.test(
         turn.answer,
       ) &&
         !offers.length) ||

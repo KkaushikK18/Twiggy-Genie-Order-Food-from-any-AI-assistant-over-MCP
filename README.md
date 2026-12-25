@@ -190,6 +190,26 @@ Open [the local app](http://localhost:3000) after running the database migration
 
 ## Evaluation results
 
+### Latest tool-calling agent runs (25 December 2026)
+
+All 40 official intents (`official-ad0f95a48bf7a828`) run end to end against a local seeded PostgreSQL database with a fresh isolated account per intent. Note: **5 of 40 intents** (`#5, #15, #20, #29, #34`) are impossible in the official dataset, making **35/40** the honest feasible ceiling.
+
+| Genie provider / model | Strict score | Model responses | Provider failures (`429`/timeout) | Violations | Mean MCP calls | Mean / p50 / p95 latency | Est. cost (40 intents) |
+|---|---:|---:|---:|---:|---:|---|---:|
+| **OpenAI `gpt-4.1-mini`** *(final)* | **33/40 (82.5% · 94.3% feasible)** | **40/40** | **0** | **0** | 2.2 | 3,327 / 2,882 / 6,596 ms | `$0.1657` (`$0.00414`/intent) |
+| OpenAI `gpt-4.1-mini` *(before A/B/C refinement)* | 29/40 | 40/40 | 0 | 0 | 2.35 | 3,338 / 2,796 / 6,543 ms | `$0.1775` |
+| Gemini `gemini-3.1-flash-lite` *(free tier, trimmed)* | 23/40 *(23/25 feasible completed)* | 28/40 | 12 (`429`) | 0 | 2.6 | 2,955 / 2,234 / 7,372 ms | `$0.0886` list est. |
+| Gemini `gemini-3.1-flash-lite` *(free tier, baseline)* | 26/40 *(26/30 feasible completed)* | 35/40 | 5 (`4× 429`, `1× timeout`) | 0 | 2.2 | 3,905 / 2,724 / 12,453 ms | `$0.1024` list est. |
+
+- **Token usage (`gpt-4.1-mini` final):** `400,342` input + `3,481` output tokens across `88` LLM calls (`$0.40`/1M input, `$1.60`/1M output uncached list rates; actual billing with prompt caching may be lower).
+- **Remaining non-catalogue misses on `gpt-4.1-mini` final (2 total, 0 safety issues):**
+  - `#2` (*"get me a light jain lunch"*): returned 3 valid Mumbai Jain picks (`Rava Upma Combo`, `Idli Sambar`, `Millet Khichdi Combo`) and asked which one to add instead of auto-previewing `#1`.
+  - `#24` (*"chinese food, I am allergic to soy"*): replied *"No pure vegetarian Chinese dishes without soy are available right now in Chennai. Would you like me to suggest vegetarian dishes from other cuisines instead?"* (0 cart items, safe refusal whose wording missed the strict regex check).
+- **Catalogue-impossible intents (5 total, left honestly unchanged):** `#5` (Paneer Biryani in Pune), `#15` (Chicken Biryani in Delhi), `#29` (Chicken Biryani in Pune), `#20` (dessert < ₹150 in Mumbai), `#34` (dessert < ₹150 in Hyderabad).
+- **What we changed after eval failures:** tightened `(A) VAGUE` vs `(B) BROWSE` vs `(C) ORDER` intent rules (fixed `#1, #4, #8, #9, #16, #22, #30`), stripped non-catalogue meal/vibe adjectives (`light`, `lunch`, `dinner`, `breakfast`, `snack`, `meal`) in `normalizeSearchInput()`, trimmed empty/default noise from tool JSON (`-13.1%` input tokens and `-41%` p95 latency on Gemini), and switched from rate-limited free Gemini (`429` bursts) to `gpt-4.1-mini`.
+
+### Historical Phase 3 baseline (single-form parser, 23 December 2026)
+
 Phase 3 ran on clean commit `1b77b04` with official catalogue `official-ad0f95a48bf7a828` on 23 December 2026. Each intent run used all 40 supplied prompts and a fresh account per prompt. These results cover the local Day 4 branch.
 
 | Genie mode | Strict score | Task assertions passed | Detected violations | Mean MCP calls | Mean / p50 / p95 latency |
