@@ -24,7 +24,9 @@ Every call creates a new, isolated user with that profile (delivery address = th
 
 ## Connect an MCP client
 
-**MCP Inspector** — [Deployed verification and CLI walkthrough](docs/mcp-inspector.md). All eight tools exercised on Render on 23 December 2026 at Day 3 commit 770af01.
+You can also generate a token, copy pre-filled snippets, and test your connection directly from `/connect` in the web app.
+
+**MCP Inspector** — [Deployed verification and CLI walkthrough](docs/mcp-inspector.md). Historical baseline exercised all eight tools on Render on 23 December 2026 (`770af01`); see the doc for updates since then and full CLI steps.
 
 ```bash
 npx @modelcontextprotocol/inspector@2.20.0
@@ -35,7 +37,60 @@ Transport: Streamable HTTP. URL: `https://twiggy-genie-f7qw.onrender.com/mcp`. A
 **Cursor** (`~/.cursor/mcp.json`)
 
 ```json
-{ "mcpServers": { "twiggy": { "url": "https://twiggy-genie-f7qw.onrender.com/mcp", "headers": { "Authorization": "Bearer twg_..." } } } }
+{
+  "mcpServers": {
+    "twiggy": {
+      "url": "https://twiggy-genie-f7qw.onrender.com/mcp",
+      "headers": { "Authorization": "Bearer twg_..." }
+    }
+  }
+}
+```
+
+**VS Code** (`.vscode/mcp.json`)
+
+```json
+{
+  "servers": {
+    "twiggy": {
+      "type": "http",
+      "url": "https://twiggy-genie-f7qw.onrender.com/mcp",
+      "headers": { "Authorization": "Bearer twg_..." }
+    }
+  }
+}
+```
+
+**Claude Code** (terminal)
+
+```bash
+claude mcp add --transport http twiggy https://twiggy-genie-f7qw.onrender.com/mcp --header "Authorization: Bearer twg_..."
+```
+
+**Claude Desktop** (`claude_desktop_config.json`, via `mcp-remote`; requires Node.js)
+
+```json
+{
+  "mcpServers": {
+    "twiggy": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "https://twiggy-genie-f7qw.onrender.com/mcp", "--header", "Authorization:${TWIGGY_AUTH}"],
+      "env": { "TWIGGY_AUTH": "Bearer twg_..." }
+    }
+  }
+}
+```
+
+Passing the full `Bearer twg_...` value via `env` avoids Windows space-splitting bugs inside `args`. Restart Claude Desktop after saving.
+
+**curl** (Bash / macOS / Linux / Git Bash)
+
+```bash
+curl -s https://twiggy-genie-f7qw.onrender.com/mcp \
+  -H "Authorization: Bearer twg_..." \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'
 ```
 
 ## Ordering sequence
@@ -60,7 +115,7 @@ Above ₹2,000 (or above the user's default budget, after `allow_over_budget`), 
 |---|---|---|
 | `search_restaurants` | Restaurants with dishes that satisfy all filters at once | `query`, `cuisine`, `city`, `veg_only`, `veg_type`, `diet`, `exclude_allergens`, `min_rating`, `min_spice`, `max_spice`, `max_price`, `max_price_exclusive`, `max_eta_minutes`, `sort`, `limit`, `cursor` |
 | `get_menu` | Full menu with per-dish eligibility and reasons | `restaurant_id` |
-| `add_to_cart` | add / set_quantity / remove / replace / clear | `dish_id`, `quantity`, `operation`, `line_id`, `constraints`, `replace_cart`, `allow_over_budget`, `expected_version`, `request_id` |
+| `add_to_cart` | add (single or atomic 2–3 `items`) / set_quantity / remove / replace / clear / set_constraints | `dish_id`, `items`, `quantity`, `operation`, `line_id`, `constraints`, `replace_cart`, `allow_over_budget`, `expected_cart_id`, `expected_version`, `request_id` |
 | `view_cart` | Authoritative totals, budget, ETA, blocking issues | none |
 | `preview_order` | Quote + single-use 5-minute `confirmation_id` | `expected_version` |
 | `place_order` | Place the approved order | `confirmation_id`, `extra_confirmation_token` |
@@ -116,7 +171,9 @@ The signed-in home page is a food discovery page ported from the v0 design (`fro
 - **Discovery** uses one new read-only endpoint, `GET /api/discover`, which runs `searchRestaurants` once (all diet, allergen, price, spice, rating and ETA rules hold per dish) and ranks eligible dishes deterministically (past delivered orders, meal period/weather category, rating, ETA, diversity). No model calls on page load.
 - **Images.** `apps/web/public/{dish,restaurant,category}-images.json` map every dish (3,000), restaurant (120) and cuisine (8) to local WebP files. Covers that show meat or egg are swapped for an eligible dish photo for vegetarian, Jain and eggetarian users. Missing images fall back to a neutral tile, never an unrelated photo.
 - **Routes:** `/`, `/restaurants/:id`, `/genie`, `/orders`, `/orders/:id`, `/connect` (MCP connection centre, served by the SPA fallback). Group invites keep using `/#join=<token>`.
-- **Live chat tracking & voice:** Genie renders a live 5-step order progress card inside the chat (`Placed → Accepted → Preparing → On the way → Delivered` / `Cancelled`) driven by SSE. Voice-initiated turns automatically speak Genie's reply aloud (with a `Text only` opt-out pill), every reply has a `Listen`/`Stop` button, and spoken Hinglish/Devanagari confirmations (e.g. `"Haa HAa kar do"`, `"हां हां कर दो"`) approve an active preview cleanly.
+- **Live chat tracking & voice:** Genie renders a live 5-step order progress card inside the chat (`Placed → Accepted → Preparing → On the way → Delivered` / `Cancelled`) driven by SSE. Voice-initiated turns automatically speak Genie's reply aloud (with a `Text only` opt-out pill), every reply has a `Listen`/`Stop` button, and spoken Hinglish/Devanagari confirmations (e.g. `"Haa HAa kar do"`, `"हां हां कर दो"`) approve an active preview cleanly. OpenAI speech-in (`gpt-4o-mini-transcribe`) and speech-out (`gpt-4o-mini-tts`, with seamless browser `speechSynthesis` fallback) activate automatically when `OPENAI_API_KEY` is configured.
+- **Conversational Genie UX & accuracy:** Multi-turn tool-calling agent (`apps/server/src/genie/agent.ts`) supporting Gemini or OpenAI (`temperature: 0.3`) with safe local fallback. Includes a safe zero-dependency React markdown renderer (`RichText`, no `dangerouslySetInnerHTML`), a friendly live thinking pill with a collapsed `View live steps` drawer (keeping the full `How Genie helped` trace on completed turns), earlier-turn dish recall (`earlier_offers`) across 10 history turns, city-aware `available_cuisines` and zero-match cuisine diagnostics (plus city-aware Hinglish welcome chip), deterministic Hinglish taste-word mapping (`teekha` → `min_spice: 3`, `kam teekha` → `max_spice: 2`, `meetha` → `Desserts`), strict per-turn `REPLY_LANGUAGE` lock (`english` / `hinglish` / `hindi`), and base-name/restaurant-line/price/rating/ETA dish-card matching (deduped, up to 6 clickable `+ Add` cards).
+- **Menu clarity:** Restaurant pages display active home-filter banners (`Show all N items`), saved-profile safety banners (`Edit Food preferences`), and unique base dish counts alongside total menu SKUs.
 
 Verification commands (server running on :3000, local test data only):
 
@@ -145,7 +202,7 @@ Phase 3 ran on clean commit `1b77b04` with official catalogue `official-ad0f95a4
 | [Direct MCP regression](evals/results/regression/phase3-mcp.md) | 91/91 passed, 0 skipped |
 | [Judge-style MCP](evals/results/regression/phase3-judge.md) | 15/15 passed, 0 skipped |
 | MCP smoke | 17/17 passed across all eight tools |
-| Unit and integration tests, including multi-turn chat over MCP | 126/126 passed |
+| Unit and integration tests, including multi-turn chat over MCP | 126/126 passed at Phase 3 *(155/155 across 11 files locally on 25 December 2026)* |
 
 ### Model cost
 
@@ -187,8 +244,12 @@ The runners accept `--out-dir=<path>` to write reports outside the worktree. The
 | `GENIE_PROVIDER` | auto | Optional `openai` or `gemini` (defaults to `gemini` when `GEMINI_API_KEY` is set, or `openai` if only `OPENAI_API_KEY` is set). |
 | `GEMINI_API_KEY` | unset | Server only. Used for Genie chat and optional voice dictation. Without any key, the agent uses local rules. |
 | `GEMINI_MODEL` | `gemini-3.1-flash-lite` | Gemini chat/intent model |
-| `OPENAI_API_KEY` | unset | Server only. Optional paid OpenAI provider for Genie chat (`GENIE_PROVIDER=openai`). |
-| `OPENAI_MODEL` | `gpt-4.1-mini` | OpenAI chat model when `GENIE_PROVIDER=openai` |
+| `OPENAI_API_KEY` | unset | Server only. Optional paid OpenAI provider for Genie chat, dictation (`POST /api/dictation`), and TTS (`POST /api/tts`). |
+| `OPENAI_MODEL` | `gpt-4.1-mini` | OpenAI chat model when `GENIE_PROVIDER=openai` (or when only `OPENAI_API_KEY` is set). |
+| `OPENAI_TRANSCRIBE_MODEL` | `gpt-4o-mini-transcribe` | OpenAI speech-to-text model for cloud dictation. |
+| `OPENAI_TTS_MODEL` | `gpt-4o-mini-tts` | OpenAI text-to-speech model for `POST /api/tts`. |
+| `OPENAI_TTS_VOICE` | `coral` | OpenAI TTS voice name. |
+| `OPENAI_TTS_ENABLED` | `true` | Set `false` to use browser `speechSynthesis` only even when `OPENAI_API_KEY` is set. |
 | `DATABASE_URL` | | PostgreSQL for the app |
 | `DATABASE_URL_TEST` | | Separate database for `npm test` |
 | `DATASET_SOURCE` | `official` | Only `official` is supported; no fallback |

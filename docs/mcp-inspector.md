@@ -1,6 +1,14 @@
 # Phase 4 · Deployed MCP Inspector verification
 
-On 23 December 2026 around 11:45 UTC, MCP Inspector CLI 2.20.0 on Node 22.21.0 exercised **all eight required tools** over Streamable HTTP at `https://twiggy-genie-f7qw.onrender.com/mcp`. Render reported [770af01](https://github.com/KkaushikK18/Twiggy-Genie-Order-Food-from-any-AI-assistant-over-MCP/commit/770af01e970f8c2ebcbea806806c0b00ad4c9b1d) live. This is the Day 3 deployment. Repeat the run after deploying Day 4 to verify its new guardrails remotely.
+> **Status note (25 December 2026):** The detailed CLI run recorded below is the historical **Day 3 deployment** (`770af01`, 23 December 2026). Since then, `main` (latest pushed commit: `4819ae9`) added:
+> - Atomic 2–3 dish `add_to_cart` via `items: [...]`, `veg_type` filtering on `search_restaurants`, and fail-closed `SAFETY_UNKNOWN` / `ALLERGEN_CONFLICT` policy for untracked allergens.
+> - Honest zero-match city cuisine diagnostics in `search_restaurants` (reporting when a city has `0` open restaurants for a requested cuisine or when all matching spots are closed, plus the list of open cuisines in that city).
+> - `/.well-known/*` returning JSON `404` so OAuth-probing clients (such as Claude Desktop / `mcp-remote`) do not receive SPA HTML.
+> - The `/connect` MCP connection centre in the web app (token creation, revocation, live `tools/list` connection check, and copyable configs for all 6 clients).
+>
+> Re-run the CLI sequence below on your final deployment SHA before submission to refresh the remote verification table.
+
+On 23 December 2026 around 11:45 UTC, MCP Inspector CLI 2.20.0 on Node 22.21.0 exercised **all eight required tools** over Streamable HTTP at `https://twiggy-genie-f7qw.onrender.com/mcp`. Render reported [770af01](https://github.com/KkaushikK18/Twiggy-Genie-Order-Food-from-any-AI-assistant-over-MCP/commit/770af01e970f8c2ebcbea806806c0b00ad4c9b1d) live.
 
 ## Availability and authentication
 
@@ -78,3 +86,7 @@ call_twiggy a view_cart '{}'
 ```
 
 This run covers the external client and a simulated checkout. Confirmation expiry, high-value approval and catalogue-wide checks have separate [evaluation coverage](../README.md). Genie and Gemini were outside this run.
+
+## Other MCP clients
+
+See [Connect an MCP client](../README.md#connect-an-mcp-client) or open `/connect` in the web app for verified setup snippets covering **Cursor** (`~/.cursor/mcp.json`), **VS Code** (`.vscode/mcp.json`), **Claude Code** (`claude mcp add --transport http`), **Claude Desktop** (`mcp-remote` with `env.TWIGGY_AUTH` for Windows compatibility), and **curl**.

@@ -1,6 +1,20 @@
 # STATUS
 
-Last updated 2026-12-24. [Render service](https://twiggy-genie-f7qw.onrender.com) · [latest `main`](https://github.com/KkaushikK18/Twiggy-Genie-Order-Food-from-any-AI-assistant-over-MCP/commits/main).
+Last updated 2026-12-25. [Render service](https://twiggy-genie-f7qw.onrender.com) · [latest `main`](https://github.com/KkaushikK18/Twiggy-Genie-Order-Food-from-any-AI-assistant-over-MCP/commits/main).
+
+### 2026-12-25 updates (`ae316f6`, `356d0d3`, `8bf2789`, `4819ae9`)
+
+- **OpenAI speech standby (`ae316f6`):** Added `gpt-4o-mini-transcribe` cloud dictation (`dictation.ts`), `gpt-4o-mini-tts` (`POST /api/tts`, `tts.ts`, default voice `coral`) with automatic browser `speechSynthesis` fallback, and truthful provider labels in `/api/context` and the composer.
+- **Chat markdown & menu clarity (`356d0d3`):** Added zero-dependency safe React markdown renderer (`Markdown.tsx` — no `dangerouslySetInnerHTML`) for Genie replies, plus restaurant menu filter/safety clarity banners and unique base dish-type counts.
+- **Genie intelligence, accuracy & UX (`8bf2789`):**
+  - 5 intelligence upgrades in `agent.ts`: `earlier_offers` recall across 10 history turns, smart `get_menu` for visible restaurant items, atomic multi-dish planning (`items: [...]`), proactive soft-constraint rescue quoting `result.notes` safe counts (never relaxing diet/allergens), dish-name verification / Hinglish glossary / tradeoff summaries, and `temperature: 0.3` for both Gemini and OpenAI.
+  - Strict per-turn `REPLY_LANGUAGE` lock (`detectReplyLanguage`: `english` → pure English, `hinglish` → Roman Hinglish, `hindi` → Devanagari Hindi) overriding mixed history turns.
+  - Live `available_cuisines` in `agent.ts` / `routes.ts`, honest zero-match city cuisine diagnostics in `catalog.ts`, search-first on *"What should I eat now?"*, anti-loop rules, and city-aware Hinglish welcome chip (`Kuch meetha` in Bengaluru/Delhi/Pune; `Kuch teekha` in Chennai/Hyderabad/Mumbai).
+  - Deterministic `normalizeSearchInput` in `agent.ts` mapping Hinglish/taste words (`teekha`/`spicy` → `min_spice: 3`, `kam teekha`/`mild` → `max_spice: 2`, `meetha`/`sweet` → `Desserts`, preserving restaurant names like `Sweet Corner 85`).
+  - Rebuilt `pickOffers` (plus `controller.ts` fallback dedup) to strip size suffixes, match on the dish's restaurant line, score by written suffix/restaurant/price/rating/ETA, deduplicate per `(restaurant_id, baseDishName)`, and render up to 6 clickable `+ Add` cards (`Conversation.tsx`).
+  - Replaced the raw inline live tool table with a friendly animated thinking pill (`LiveThinking`) plus a collapsed `View live steps` drawer, leaving the completed `How Genie helped` trace intact.
+- **CI browser fix (`4819ae9`):** Updated `scripts/genie-browser.mjs` selector from `.reply-body > p` to `.reply-body .rich-text p` for `RichText` rendering.
+- **Local verification (2026-12-25):** `npm run typecheck` passed, `npm run build:web` passed, `npm test` passed (**11/11 files, 155/155 tests** on local PostgreSQL 18 `:5433`).
 
 ### Day 4–5 & conversational Genie updates (2026-12-23 – 2026-12-24)
 
