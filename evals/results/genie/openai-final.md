@@ -28,7 +28,7 @@
 - measuredUsdPerSuccess = 0.005021406061
 - actualBillingUsd = null
 
-List-price estimates count only priceable token usage returned by Gemini. Failed or retried requests without usage, discounts, and actual account charges are outside the estimate.
+List-price estimates count only priceable token usage returned by OpenAI. Failed or retried requests without usage, discounts, and actual account charges are outside the estimate.
 
 ## Failed cases
 

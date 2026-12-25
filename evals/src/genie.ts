@@ -250,7 +250,9 @@ try {
       Object.entries(summary)
         .map(([k, v]) => '- ' + k + ' = ' + (v && typeof v === 'object' ? JSON.stringify(v) : v))
         .join('\n') +
-      '\n\nList-price estimates count only priceable token usage returned by Gemini. Failed or retried requests without usage, discounts, and actual account charges are outside the estimate.\n\n## Failed cases\n\n' +
+      '\n\nList-price estimates count only priceable token usage returned by ' +
+      (activeEvalProvider === 'openai' ? 'OpenAI' : activeEvalProvider === 'gemini' ? 'Gemini' : 'the model provider') +
+      '. Failed or retried requests without usage, discounts, and actual account charges are outside the estimate.\n\n## Failed cases\n\n' +
       rows
         .filter((r) => !r.success)
         .map(

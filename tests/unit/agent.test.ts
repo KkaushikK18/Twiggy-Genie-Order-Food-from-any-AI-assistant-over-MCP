@@ -59,6 +59,7 @@ describe('Gemini conversational agent', () => {
   it('calls search_restaurants with veg_type=nonveg and writes a natural reply grounded in tool results', async () => {
     vi.stubEnv('NODE_ENV', 'development');
     vi.stubEnv('GENIE_MODE', 'live');
+    vi.stubEnv('GENIE_PROVIDER', 'gemini');
     vi.stubEnv('GEMINI_API_KEY', 'test-only');
 
     const dish = {
@@ -181,6 +182,7 @@ describe('Gemini conversational agent', () => {
   it('strips confirmation_id from preview_order before sending it back to Gemini and blocks place_order', async () => {
     vi.stubEnv('NODE_ENV', 'development');
     vi.stubEnv('GENIE_MODE', 'live');
+    vi.stubEnv('GENIE_PROVIDER', 'gemini');
     vi.stubEnv('GEMINI_API_KEY', 'test-only');
 
     const cart = { ...emptyCart(), item_count: 1, total: 240 };
@@ -258,6 +260,7 @@ describe('Gemini conversational agent', () => {
   it('blocks cancel_order unless the user asked to cancel', async () => {
     vi.stubEnv('NODE_ENV', 'development');
     vi.stubEnv('GENIE_MODE', 'live');
+    vi.stubEnv('GENIE_PROVIDER', 'gemini');
     vi.stubEnv('GEMINI_API_KEY', 'test-only');
 
     const tools = makeTools({});
@@ -304,6 +307,7 @@ describe('Gemini conversational agent', () => {
   it('returns fallback when Gemini fails before any mutation, and recovered after a mutation', async () => {
     vi.stubEnv('NODE_ENV', 'development');
     vi.stubEnv('GENIE_MODE', 'live');
+    vi.stubEnv('GENIE_PROVIDER', 'gemini');
     vi.stubEnv('GEMINI_API_KEY', 'test-only');
 
     // Case 1: timeout before mutation -> fallback
@@ -381,6 +385,7 @@ describe('Gemini conversational agent', () => {
   it('captures BUDGET_EXCEEDED override flow cleanly without mutating cart', async () => {
     vi.stubEnv('NODE_ENV', 'development');
     vi.stubEnv('GENIE_MODE', 'live');
+    vi.stubEnv('GENIE_PROVIDER', 'gemini');
     vi.stubEnv('GEMINI_API_KEY', 'test-only');
 
     const tools = makeTools({
@@ -451,6 +456,7 @@ describe('Gemini conversational agent', () => {
   it('persists browse constraints and dish names across turns and merges them into add_to_cart', async () => {
     vi.stubEnv('NODE_ENV', 'development');
     vi.stubEnv('GENIE_MODE', 'live');
+    vi.stubEnv('GENIE_PROVIDER', 'gemini');
     vi.stubEnv('GEMINI_API_KEY', 'test-only');
 
     const dish = {
@@ -673,6 +679,7 @@ describe('Gemini conversational agent', () => {
   it('clears remembered limits and shown history on cart clear and clears stale review if mutated after preview', async () => {
     vi.stubEnv('NODE_ENV', 'development');
     vi.stubEnv('GENIE_MODE', 'live');
+    vi.stubEnv('GENIE_PROVIDER', 'gemini');
     vi.stubEnv('GEMINI_API_KEY', 'test-only');
 
     const cart = { ...emptyCart(), version: 2, item_count: 1, total: 180 };
@@ -755,6 +762,7 @@ describe('Gemini conversational agent', () => {
   it('allows up to 6 model steps and includes key agent-quality guidance in system prompt', async () => {
     vi.stubEnv('NODE_ENV', 'development');
     vi.stubEnv('GENIE_MODE', 'live');
+    vi.stubEnv('GENIE_PROVIDER', 'gemini');
     vi.stubEnv('GEMINI_API_KEY', 'test-only');
 
     const tools = makeTools({
@@ -903,6 +911,7 @@ describe('Gemini conversational agent', () => {
   it('sends earlier_offers (deduped, capped, excluding shown_options), 10 history turns, temp 0.3, and intelligence rules for Gemini', async () => {
     vi.stubEnv('NODE_ENV', 'development');
     vi.stubEnv('GENIE_MODE', 'live');
+    vi.stubEnv('GENIE_PROVIDER', 'gemini');
     vi.stubEnv('GEMINI_API_KEY', 'test-only');
 
     const makeOffer = (id: string, name: string, price: number, spice = 2) => ({
@@ -1117,6 +1126,7 @@ describe('Gemini conversational agent', () => {
   it('injects hindi and hinglish REPLY_LANGUAGE instructions into the current turn', async () => {
     vi.stubEnv('NODE_ENV', 'development');
     vi.stubEnv('GENIE_MODE', 'live');
+    vi.stubEnv('GENIE_PROVIDER', 'gemini');
     vi.stubEnv('GEMINI_API_KEY', 'test-only');
 
     const fetchMock = vi
@@ -1164,6 +1174,7 @@ describe('Gemini conversational agent', () => {
   it('passes available_cuisines in context and enforces cuisine honesty and anti-loop rules', async () => {
     vi.stubEnv('NODE_ENV', 'development');
     vi.stubEnv('GENIE_MODE', 'live');
+    vi.stubEnv('GENIE_PROVIDER', 'gemini');
     vi.stubEnv('GEMINI_API_KEY', 'test-only');
 
     const fetchMock = vi.fn().mockResolvedValueOnce(
@@ -1223,6 +1234,7 @@ describe('Gemini conversational agent', () => {
     // End-to-end in runAgent: even if Gemini passes query="teekha", tools.call receives min_spice=3 with no query.
     vi.stubEnv('NODE_ENV', 'development');
     vi.stubEnv('GENIE_MODE', 'live');
+    vi.stubEnv('GENIE_PROVIDER', 'gemini');
     vi.stubEnv('GEMINI_API_KEY', 'test-only');
 
     const tools = makeTools({

@@ -85,32 +85,15 @@ The Render service follows `main` for application deployments. Blueprint changes
 - Local checks passed with npm run typecheck, npm run build:web, npm test (108 after release fixes), npm run test:day3 (two Chromium browsers) and npm run eval:regression (82). Database migration 0002 applied locally. The pre-release remote MCP smoke passed 17 checks on Day 2 main.
 - npm run eval:genie passed 34/40 and the rules-only run passed 35/40. Both had zero detected violations. Case 8 timed out and passed separately.
 
-## Remaining
+## Current status (2026-12-25)
 
-- Monitor provider usage and timeouts. Keep the local rules available during outages.
-- Verify physical microphone and speaker behavior in the intended HTTPS browser. PR #3 merged into main and deployed to Render. The first public two-browser checkout and Hinglish flow passed. The release follow-up adds explicitly authorized Gemini transcription and a second weather source after browser recognition and the current conditions provider proved unreliable.
+- **Deployed live:** `https://twiggy-genie-f7qw.onrender.com` on `main` (`0ea5604` live code, `688dbb9` Inspector doc, `7ec69bd` final eval reports).
+- **OpenAI chat & voice live:** `gpt-4.1-mini` (chat), `gpt-4o-mini-transcribe` (speech-in), `gpt-4o-mini-tts` (`coral`, speech-out with browser fallback). Gemini remains available as a 1-variable backup (`GENIE_PROVIDER=gemini`).
+- **Live Render verification passed (2026-12-25):** `verify:ready` (368 ms), `smoke:mcp` (17/17), `eval:judge` (15/15), `eval:regression` (91/91), MCP Inspector CLI 2.20.0 (16/16 checks, documented in [docs/mcp-inspector.md](docs/mcp-inspector.md)).
+- **Remaining before judging:** enable the `cron-job.org` keep-alive before the judging window opens, and optionally add a 60–90 s demo video to `README.md`.
 
-## Day 1 decisions and evidence
+## Historical notes (Days 1–3)
 
-- The HTTP simulation uses `is_open` by default. Strict IST hours remain optional.
-- Search defaults to the delivery city. Cross-city orders are allowed with a distance warning and real ETAs (changed 2026-12-22 so organiser tests using D0001 work from any served city).
-- Default budget overrides require explicit acknowledgement and an extra checkout confirmation. Request ceilings stay hard.
-- MCP Inspector CLI 2.20.0 verified a local D0001 order, denied replay and blocked an unverifiable allergy (behaviour at the time; untracked allergies are now name-screened with warnings). See [Day 1 notes](docs/day1.md).
-- The GitHub repository is public. GitHub reports creation at 2026-12-21 05:30:36 UTC. The exact unlock timestamp was not independently verified.
-- Local PostgreSQL runs on localhost port 5433. Start with `npm run db:local:start` after reboot.
-
-## 2026-12-22 fixes (not yet committed)
-
-- Cross-city ordering allowed with a distance warning; search defaults to the delivery city; ETAs and request ETA limits use the real distance. Unserved-city profiles get `NO_DELIVERY_ADDRESS` on add.
-- Untracked allergies (fish, sesame, mustard, celery, sulphite) and unmapped terms are screened by whole-word dish-name matching. Matches block; other dishes carry a "checked by its name only" warning, and Genie states the caveat. Misspelt allergens map to tracked ones; approximate matches are also kept for name screening.
-- Signup/login rate limit is configurable (`AUTH_RATE_PER_MINUTE`, default 20).
-- Verified locally: typecheck, 116/116 tests, MCP smoke, 87/87 regression scenarios, rules-only official eval 35/40 with 0 violations (not committed as evidence because the tree was dirty).
-## 2026-12-22 premium frontend integration (initial pass)
-
-- v0 homepage ported into apps/web (plain CSS, no Tailwind); old single-file UI replaced by components under `apps/web/src` with one shared state provider.
-- Assets merged into `apps/web/public`: 46 dish photos for 3,000 dishes, 16 covers × 2 sizes for 120 restaurants, 8 category thumbnails, mascot as 128/256/512 WebP (from `frontend/public/genie-character.png`).
-- New read-only `GET /api/discover`; `usualFor` extracted to `apps/server/src/genie/memory.ts`. No other backend change; MCP tools and `/api/eval/token` untouched.
-- Verified locally: typecheck, production build, `npm test` 119/119, `npm run smoke:mcp`, `npm run eval:regression` 87/87, `npm run test:day3` (updated selectors, same assertions), `npm run test:e2e` 15/15, `npm run verify:assets` (3,000 / 120 / 8 resolved in public and dist), screenshots at 1440, 1366, 1280, 1024, 768, 390 and 360 px with no console errors or horizontal overflow.
-- Not verified: physical microphone/speaker, live Gemini mode in the new UI (rules mode was used), Render deployment of this branch, original v0 app rendered side by side (compared against its code instead).
-
-- Microphone fix (2026-12-22): browser recognition now has a 4 s start watchdog, interim text and specific error messages; the Gemini fallback is only offered when the server can transcribe (`/api/context` reports `dictation`), and `/api/dictation` returns typed errors. `npm run test:mic` passed in Playwright Chromium, Chrome and Edge with a fake microphone playing a spoken clip (cloud dictation needs GEMINI_API_KEY and no GENIE_MODE=rules). A physical microphone was still not tested.
+- **Day 1 decisions:** HTTP simulation uses `is_open` by default (`OPEN_HOURS_POLICY=enforce` enables IST hours); search defaults to the delivery city; cross-city orders are allowed with distance warnings and real ETAs; unserved-city profiles fail on add with `NO_DELIVERY_ADDRESS`; default budget overrides require explicit acknowledgement and a second checkout confirmation; GitHub repo is public (created `2026-12-21 05:30:36 UTC`); local PostgreSQL runs on `localhost:5433`.
+- **Untracked allergies policy (updated from earlier Day 1–2 behavior):** Untracked allergies (fish, sesame, mustard, celery, sulphite) and unmapped terms **fail closed** — likely dish-name matches return `ALLERGEN_CONFLICT`, and every other dish returns `SAFETY_UNKNOWN` (blocking ordering rather than offering unverified dishes).
+- **Frontend integration (completed & merged):** React 19 storefront, menu clarity banners, bag, checkout, `/genie` workspace, group orders, tracking, `/connect` MCP connection centre, and `GET /api/discover` (`usualFor` extracted to `apps/server/src/genie/memory.ts`). Browser QA covered 320–1440 px; synthetic microphone checks passed in Playwright Chromium, Chrome, and Edge.

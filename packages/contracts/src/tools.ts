@@ -61,7 +61,9 @@ export const AppliedPolicySchema = z.object({
   excluded_allergens: z.array(z.string()),
   unverified_allergens: z
     .array(z.string())
-    .describe('Exclusions the catalogue does not list per dish (for example fish or sesame). Dishes whose name matches are blocked; other dishes stay eligible with a warning that only the name was checked.'),
+    .describe(
+      'Exclusions the catalogue does not list per dish (for example fish or sesame). Safety fails closed: likely dish-name matches return ALLERGEN_CONFLICT and every other dish returns SAFETY_UNKNOWN (blocked, never offered as eligible).',
+    ),
   budget_limit: Rupees.nullable(),
 });
 

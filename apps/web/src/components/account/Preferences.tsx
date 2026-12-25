@@ -160,8 +160,8 @@ export function Food({ p }: Props) {
           />
         </label>
         <small>
-          Dishes that list your allergens are blocked. For allergies the menu doesn’t track, Genie screens dish names and shows a warning.
-          Kitchens may still have cross-contact.
+          Dishes that list your allergens are blocked. For allergies the menu doesn’t track (such as fish or sesame), Twiggy fails closed and blocks
+          dishes it can’t verify. Kitchens may still have cross-contact.
         </small>
       </fieldset>
       <fieldset>
