@@ -84,7 +84,7 @@ try {
   await page.locator('.bag-peek').click();
   await button('Not yet').click();
   await page.locator('.review').waitFor({ state: 'detached' });
-  await page.locator('.workspace-chat .exchange').last().locator('.reply-body > p').waitFor();
+  await page.locator('.workspace-chat .exchange').last().locator('.reply-body .rich-text p').waitFor();
   assert.equal((await json('orders')).orders.length, 0);
   await button('Back to browsing').click();
   await button('Ask Genie').click();
