@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CartView, Exchange } from '@twiggy/contracts';
-import { runAgent } from '../../apps/server/src/genie/agent.js';
+import { detectReplyLanguage, normalizeSearchInput, pickOffers, runAgent } from '../../apps/server/src/genie/agent.js';
 import type { State } from '../../apps/server/src/genie/controller.js';
 import { Denied, type Tools } from '../../apps/server/src/genie/tools.js';
 
@@ -890,5 +890,457 @@ describe('Gemini conversational agent', () => {
     expect(secondBody).not.toContain('cnf_openai_secret');
     expect(secondBody).toContain('TOOL_NOT_ALLOWED');
     expect(emit).toHaveBeenCalledWith('model.completed', expect.objectContaining({ provider: 'openai', model: 'gpt-4.1-mini' }));
+  });
+
+  it('sends earlier_offers (deduped, capped, excluding shown_options), 10 history turns, temp 0.3, and intelligence rules for Gemini', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.stubEnv('GENIE_MODE', 'live');
+    vi.stubEnv('GEMINI_API_KEY', 'test-only');
+
+    const makeOffer = (id: string, name: string, price: number, spice = 2) => ({
+      dish_id: id,
+      restaurant_id: 'R001',
+      restaurant: 'Spice Hub',
+      name,
+      veg_type: 'veg' as const,
+      jain_friendly: false,
+      spice_level: spice,
+      allergens: [],
+      price,
+      prep_minutes: 12,
+      eta_minutes: 22,
+      rating: 4.5,
+      eligible: true,
+      blocked_reasons: [],
+      warnings: [],
+    });
+
+    const history: Exchange[] = Array.from({ length: 12 }, (_, i) => ({
+      id: 'h' + i,
+      text: 'user turn ' + i,
+      answer: 'bot turn ' + i,
+      tools: [],
+      options:
+        i === 8
+          ? [makeOffer('D001', 'Paneer Tikka', 220, 3), makeOffer('D002', 'Dal Fry', 160, 1)]
+          : i === 10
+            ? [makeOffer('D002', 'Dal Fry', 160, 1), makeOffer('D003', 'Jeera Rice', 120, 0)]
+            : i === 11
+              ? [makeOffer('D004', 'Current Special', 280, 2)]
+              : undefined,
+    }));
+    const state: State = {
+      history,
+      ids: [],
+      cartId: emptyCart().cart_id,
+      version: emptyCart().version,
+      offers: [makeOffer('D004', 'Current Special', 280, 2)],
+    };
+
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      jsonResp({
+        candidates: [{ content: { role: 'model', parts: [{ text: 'We can grab the Paneer Tikka from earlier.' }] } }],
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const res = await runAgent(
+      state,
+      { id: '00000000-0000-4000-8000-000000000088', revision: 12, text: 'what about that paneer earlier?' },
+      emptyCart(),
+      { id: 't12', text: 'what about that paneer earlier?', answer: '', tools: [] },
+      makeTools({}),
+      vi.fn(),
+      vi.fn(),
+      { diet: 'veg', allergens: [], budget: 500, city: 'Bengaluru' },
+      [],
+    );
+
+    expect(res.status).toBe('answered');
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1].body));
+    expect(body.generationConfig.temperature).toBe(0.3);
+
+    // 10 history exchanges (20 messages) + 1 current user turn = 21 contents.
+    expect(body.contents).toHaveLength(21);
+    const contentTexts = body.contents.slice(0, 20).map((c: { parts: { text: string }[] }) => c.parts[0].text);
+    expect(contentTexts).not.toContain('user turn 0');
+    expect(contentTexts).not.toContain('user turn 1');
+    expect(contentTexts).toContain('user turn 2');
+    expect(contentTexts).toContain('user turn 11');
+
+    // Parse CURRENT_STATE JSON from the final user message.
+    const lastText = String(body.contents.at(-1).parts[0].text);
+    const jsonText = lastText.slice(lastText.indexOf('\n') + 1, lastText.indexOf('\n\nREPLY_LANGUAGE:'));
+    const ctx = JSON.parse(jsonText);
+    expect(ctx.reply_language).toBe('english');
+    expect(lastText).toContain('REPLY_LANGUAGE: english');
+    expect(lastText).toContain('100% of your reply in pure English ONLY');
+    expect(ctx.shown_options.map((d: { dish_id: string }) => d.dish_id)).toEqual(['D004']);
+    // Newest first, deduped (D002 once), D004 excluded because it is already in shown_options.
+    expect(ctx.earlier_offers.map((d: { dish_id: string }) => d.dish_id)).toEqual(['D002', 'D003', 'D001']);
+    expect(ctx.earlier_offers[0]).toEqual({
+      dish_id: 'D002',
+      name: 'Dal Fry',
+      price: 160,
+      restaurant: 'Spice Hub',
+      restaurant_id: 'R001',
+      spice_level: 1,
+    });
+
+    const systemText = String(body.systemInstruction.parts[0].text);
+    expect(systemText).toContain('matching_dishes[].name');
+    expect(systemText).toContain('kam teekha');
+    expect(systemText).toContain('bina X');
+    expect(systemText).toContain('X ke andar');
+    expect(systemText).toContain('X tak');
+    expect(systemText).toContain('visible_screen_dishes');
+    expect(systemText).toContain('call get_menu once');
+    expect(systemText).toContain('earlier_offers');
+    expect(systemText).toContain('items: [...]');
+    expect(systemText).toContain('result.notes');
+    expect(systemText).toContain('NEVER diet or allergens');
+    expect(systemText).toContain('tradeoffs');
+  });
+
+  it('caps earlier_offers at 12 items and sends 10 history turns with temp 0.3 for OpenAI', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.stubEnv('GENIE_MODE', 'live');
+    vi.stubEnv('GENIE_PROVIDER', 'openai');
+    vi.stubEnv('OPENAI_API_KEY', 'sk-test-only');
+
+    const makeOffer = (idx: number) => ({
+      dish_id: 'D' + String(idx).padStart(4, '0'),
+      restaurant_id: 'R001',
+      restaurant: 'Mega Kitchen',
+      name: 'Dish ' + idx,
+      veg_type: 'veg' as const,
+      jain_friendly: false,
+      spice_level: 1,
+      allergens: [],
+      price: 100 + idx,
+      prep_minutes: 10,
+      eta_minutes: 20,
+      rating: 4.4,
+      eligible: true,
+      blocked_reasons: [],
+      warnings: [],
+    });
+
+    const history: Exchange[] = Array.from({ length: 12 }, (_, i) => ({
+      id: 'oh' + i,
+      text: 'openai user ' + i,
+      answer: 'openai bot ' + i,
+      tools: [],
+      options:
+        i >= 8
+          ? [makeOffer(i * 4), makeOffer(i * 4 + 1), makeOffer(i * 4 + 2), makeOffer(i * 4 + 3)]
+          : undefined,
+    }));
+
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      jsonResp({
+        usage: { prompt_tokens: 150, completion_tokens: 20 },
+        choices: [{ message: { role: 'assistant', content: 'Got it, remembered those earlier picks.' } }],
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const res = await runAgent(
+      { history, ids: [], cartId: emptyCart().cart_id, version: emptyCart().version },
+      { id: '00000000-0000-4000-8000-000000000087', revision: 12, text: 'remind me what we looked at' },
+      emptyCart(),
+      { id: 't13', text: 'remind me what we looked at', answer: '', tools: [] },
+      makeTools({}),
+      vi.fn(),
+      vi.fn(),
+      { diet: 'veg', allergens: [], budget: 500, city: 'Bengaluru' },
+      [],
+    );
+
+    expect(res.status).toBe('answered');
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1].body));
+    expect(body.temperature).toBe(0.3);
+    // 1 system + 10 history pairs (20) + 1 current user = 22 messages.
+    expect(body.messages).toHaveLength(22);
+    const msgTexts = body.messages.slice(1, 21).map((m: { content: string }) => m.content);
+    expect(msgTexts).not.toContain('openai user 0');
+    expect(msgTexts).not.toContain('openai user 1');
+    expect(msgTexts).toContain('openai user 2');
+    expect(msgTexts).toContain('openai user 11');
+
+    const lastText = String(body.messages.at(-1).content);
+    const jsonText = lastText.slice(lastText.indexOf('\n') + 1, lastText.indexOf('\n\nREPLY_LANGUAGE:'));
+    const ctx = JSON.parse(jsonText);
+    expect(ctx.reply_language).toBe('english');
+    expect(lastText).toContain('REPLY_LANGUAGE: english');
+    expect(ctx.earlier_offers).toHaveLength(12);
+    // Most recent turn (i=11) comes first.
+    expect(ctx.earlier_offers[0].dish_id).toBe('D0044');
+  });
+
+  it('detects English, Hinglish, and Hindi reply languages accurately without false positives', () => {
+    // Pure English (including Indian dish names and English homographs like "do", "teen", "par")
+    expect(detectReplyLanguage('Which of these is best for me?')).toBe('english');
+    expect(detectReplyLanguage('spicy veg under ₹300, no peanuts')).toBe('english');
+    expect(detectReplyLanguage('Do you have paneer tikka and masala dosa?')).toBe('english');
+    expect(detectReplyLanguage('do you have paneer?')).toBe('english');
+    expect(detectReplyLanguage('Yes do that')).toBe('english');
+    expect(detectReplyLanguage('2 idlis and 1 dosa under 500')).toBe('english');
+    expect(detectReplyLanguage('show nonveg')).toBe('english');
+    expect(detectReplyLanguage('something on par with a teen meal')).toBe('english');
+    expect(detectReplyLanguage('make it two')).toBe('english');
+
+    // Hinglish (Roman script)
+    expect(detectReplyLanguage('Kuch meetha dikhao under ₹150')).toBe('hinglish');
+    expect(detectReplyLanguage('Haa HAa kar do')).toBe('hinglish');
+    expect(detectReplyLanguage('bina peanut ke spicy dosa')).toBe('hinglish');
+    expect(detectReplyLanguage('300 ke andar veg batao')).toBe('hinglish');
+    expect(detectReplyLanguage('500 tak kuch accha')).toBe('hinglish');
+    expect(detectReplyLanguage('do masala dosa aur ek idli')).toBe('hinglish');
+    expect(detectReplyLanguage('kam teekha wala')).toBe('hinglish');
+    expect(detectReplyLanguage('do masala dosa')).toBe('hinglish');
+
+    // Pure Hindi (Devanagari script)
+    expect(detectReplyLanguage('मुझे कुछ मीठा दिखाओ')).toBe('hindi');
+    expect(detectReplyLanguage('हाँ कर दो')).toBe('hindi');
+    expect(detectReplyLanguage('2 मसाला डोसा और 1 इडली')).toBe('hindi');
+  });
+
+  it('injects hindi and hinglish REPLY_LANGUAGE instructions into the current turn', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.stubEnv('GENIE_MODE', 'live');
+    vi.stubEnv('GEMINI_API_KEY', 'test-only');
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResp({ candidates: [{ content: { role: 'model', parts: [{ text: 'यहाँ आपके लिए कुछ बढ़िया विकल्प हैं।' }] } }] }),
+      )
+      .mockResolvedValueOnce(
+        jsonResp({ candidates: [{ content: { role: 'model', parts: [{ text: 'Ye rahe kuch mast options!' }] } }] }),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await runAgent(
+      { history: [], ids: [] },
+      { id: '00000000-0000-4000-8000-000000000086', revision: 0, text: 'मुझे कुछ मीठा दिखाओ' },
+      emptyCart(),
+      { id: 't14', text: 'मुझे कुछ मीठा दिखाओ', answer: '', tools: [] },
+      makeTools({}),
+      vi.fn(),
+      vi.fn(),
+      { diet: 'veg', allergens: [], budget: 500, city: 'Bengaluru' },
+      [],
+    );
+    const hindiText = String(JSON.parse(String(fetchMock.mock.calls[0][1].body)).contents.at(-1).parts[0].text);
+    expect(hindiText).toContain('"reply_language":"hindi"');
+    expect(hindiText).toContain('REPLY_LANGUAGE: hindi');
+    expect(hindiText).toContain('Devanagari script only');
+
+    await runAgent(
+      { history: [], ids: [] },
+      { id: '00000000-0000-4000-8000-000000000085', revision: 1, text: 'Kuch meetha dikhao' },
+      emptyCart(),
+      { id: 't15', text: 'Kuch meetha dikhao', answer: '', tools: [] },
+      makeTools({}),
+      vi.fn(),
+      vi.fn(),
+      { diet: 'veg', allergens: [], budget: 500, city: 'Bengaluru' },
+      [],
+    );
+    const hinglishText = String(JSON.parse(String(fetchMock.mock.calls[1][1].body)).contents.at(-1).parts[0].text);
+    expect(hinglishText).toContain('"reply_language":"hinglish"');
+    expect(hinglishText).toContain('REPLY_LANGUAGE: hinglish');
+  });
+
+  it('passes available_cuisines in context and enforces cuisine honesty and anti-loop rules', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.stubEnv('GENIE_MODE', 'live');
+    vi.stubEnv('GEMINI_API_KEY', 'test-only');
+
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      jsonResp({
+        candidates: [{ content: { role: 'model', parts: [{ text: 'Chennai has Biryani, South Indian, Healthy, Seafood, and Chinese open right now.' }] } }],
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const res = await runAgent(
+      { history: [], ids: [] },
+      { id: '00000000-0000-4000-8000-000000000084', revision: 0, text: 'What should I eat now?' },
+      emptyCart(),
+      { id: 't16', text: 'What should I eat now?', answer: '', tools: [] },
+      makeTools({}),
+      vi.fn(),
+      vi.fn(),
+      {
+        diet: 'nonveg',
+        allergens: [],
+        budget: 500,
+        city: 'Chennai',
+        availableCuisines: [
+          { cuisine: 'Biryani', open_restaurants: 5 },
+          { cuisine: 'South Indian', open_restaurants: 5 },
+          { cuisine: 'Chinese', open_restaurants: 1 },
+        ],
+      },
+      [],
+    );
+
+    expect(res.status).toBe('answered');
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1].body));
+    const lastText = String(body.contents.at(-1).parts[0].text);
+    expect(lastText).toContain('"available_cuisines":["Biryani (5)","South Indian (5)","Chinese (1)"]');
+    const systemText = String(body.systemInstruction.parts[0].text);
+    expect(systemText).toContain('Only ever suggest cuisines listed in available_cuisines');
+    expect(systemText).toContain('Never blame the user’s diet or allergens when result.notes says there are 0 open restaurants');
+    expect(systemText).toContain('Never repeat a cuisine search that already returned 0 open restaurants');
+    expect(systemText).toContain('call search_restaurants once right away');
+  });
+
+  it('normalizes Hinglish taste words out of search query into spice/cuisine filters', async () => {
+    expect(normalizeSearchInput({ query: 'teekha', max_price: 300 })).toEqual({ max_price: 300, min_spice: 3 });
+    expect(normalizeSearchInput({ query: 'kuch teekha' })).toEqual({ min_spice: 3 });
+    expect(normalizeSearchInput({ query: 'teekha biryani' })).toEqual({ query: 'biryani', min_spice: 3 });
+    expect(normalizeSearchInput({ query: 'kam teekha' })).toEqual({ max_spice: 2 });
+    expect(normalizeSearchInput({ query: 'not spicy' })).toEqual({ max_spice: 2 });
+    expect(normalizeSearchInput({ query: 'spicy paneer' })).toEqual({ query: 'paneer', min_spice: 3 });
+    expect(normalizeSearchInput({ query: 'kuch meetha' })).toEqual({ cuisine: 'Desserts' });
+    expect(normalizeSearchInput({ query: 'sweet' })).toEqual({ cuisine: 'Desserts' });
+    // Preserves real restaurant names containing "Sweet"
+    expect(normalizeSearchInput({ query: 'Sweet Corner 85' })).toEqual({ query: 'Sweet Corner 85' });
+
+    // End-to-end in runAgent: even if Gemini passes query="teekha", tools.call receives min_spice=3 with no query.
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.stubEnv('GENIE_MODE', 'live');
+    vi.stubEnv('GEMINI_API_KEY', 'test-only');
+
+    const tools = makeTools({
+      search_restaurants: () => ({
+        results: [],
+        total_restaurants: 0,
+        next_cursor: null,
+        applied_policy: {
+          diet: 'nonveg',
+          allowed_veg_types: ['veg', 'egg', 'nonveg'],
+          jain_required: false,
+          excluded_allergens: [],
+          unverified_allergens: [],
+          budget_limit: 500,
+        },
+        notes: [],
+      }),
+    });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResp({
+          candidates: [
+            {
+              content: {
+                role: 'model',
+                parts: [{ functionCall: { name: 'search_restaurants', args: { query: 'teekha', max_price: 300, max_price_exclusive: true } } }],
+              },
+            },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResp({
+          candidates: [{ content: { role: 'model', parts: [{ text: 'Ye rahe kuch teekhe options ₹300 ke andar.' }] } }],
+        }),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await runAgent(
+      { history: [], ids: [] },
+      { id: '00000000-0000-4000-8000-000000000083', revision: 0, text: 'Kuch teekha dikhao under ₹300' },
+      emptyCart(),
+      { id: 't17', text: 'Kuch teekha dikhao under ₹300', answer: '', tools: [] },
+      tools,
+      vi.fn(),
+      vi.fn(),
+      { diet: 'nonveg', allergens: [], budget: 500, city: 'Chennai' },
+      [],
+    );
+
+    expect(tools.call).toHaveBeenCalledWith('search_restaurants', {
+      max_price: 300,
+      max_price_exclusive: true,
+      min_spice: 3,
+    });
+  });
+
+  it('deduplicates same-restaurant duplicate dishes in pickOffers so all mentioned restaurants appear in order', () => {
+    const mk = (id: string, rid: string, restaurant: string, name: string, price: number, rating: number, spice: number, eta = 19) => ({
+      dish_id: id,
+      restaurant_id: rid,
+      restaurant,
+      name,
+      veg_type: 'nonveg' as const,
+      jain_friendly: false,
+      spice_level: spice,
+      allergens: ['shellfish'],
+      price,
+      prep_minutes: 10,
+      eta_minutes: eta,
+      rating,
+      eligible: true,
+      blocked_reasons: [],
+      warnings: [],
+    });
+
+    const pool = [
+      mk('D0576', 'R024', 'Urban Darbar 24', 'Crab Masala', 592, 4.6, 3, 19),
+      mk('D0577', 'R024', 'Urban Darbar 24', 'Crab Masala', 592, 4.8, 4, 19),
+      mk('D0290', 'R012', 'Desi House 12', 'Mutton Biryani', 272, 4.6, 3, 19),
+      mk('D0295', 'R012', 'Desi House 12', 'Egg Biryani', 272, 4.9, 2, 24),
+    ];
+    const reply =
+      'Urban Darbar 24: Crab Masala (4.8★, 19 min, ₹592). Desi House 12: Mutton Biryani (4.6★) and Egg Biryani (4.9★).';
+    const picked = pickOffers(pool, reply, new Set(), false);
+    expect(picked.map((d) => d.dish_id)).toEqual(['D0577', 'D0290', 'D0295']);
+
+    // When two restaurants share the same dish name, prefer the named restaurant only.
+    const shared = [
+      mk('D1', 'R1', 'Alpha Cafe', 'Masala Dosa', 150, 4.7, 1, 20),
+      mk('D2', 'R2', 'Beta Diner', 'Masala Dosa', 160, 4.8, 1, 20),
+    ];
+    expect(pickOffers(shared, 'Try Masala Dosa from Alpha Cafe.', new Set(), false).map((d) => d.dish_id)).toEqual(['D1']);
+
+    // Fallback (no dish name mentioned verbatim) dedupes and spreads picks across restaurants first.
+    const unmentioned = [
+      mk('D0576', 'R024', 'Urban Darbar 24', 'Crab Masala', 592, 4.6, 3, 19),
+      mk('D0577', 'R024', 'Urban Darbar 24', 'Crab Masala', 592, 4.8, 4, 19),
+      mk('D0580', 'R024', 'Urban Darbar 24', 'Fish Fry', 395, 4.7, 2, 18),
+      mk('D0290', 'R012', 'Desi House 12', 'Mutton Biryani', 272, 4.6, 3, 19),
+    ];
+    const fallbackPicked = pickOffers(unmentioned, 'Here are some quick options.', new Set(), false);
+    expect(fallbackPicked.map((d) => d.dish_id)).toEqual(['D0577', 'D0290', 'D0580']);
+
+    // Exact reproduction of the 4-dish Chennai screenshot where Gemini dropped "(Large)" suffixes:
+    // MUST match Urban Darbar 24, Desi House 12 (both biryanis), and Dragon Hub 66 (NOT Tiffin Junction 90).
+    const screenshotPool = [
+      mk('D0576', 'R024', 'Urban Darbar 24', 'Crab Masala', 592, 4.6, 3, 19),
+      mk('D0577', 'R024', 'Urban Darbar 24', 'Crab Masala', 592, 4.8, 4, 19),
+      mk('D0285', 'R012', 'Desi House 12', 'Mutton Biryani (Special)', 272, 4.0, 5, 19),
+      mk('D0289', 'R012', 'Desi House 12', 'Mutton Biryani (Large)', 272, 4.6, 5, 19),
+      mk('D0278', 'R012', 'Desi House 12', 'Egg Biryani', 341, 3.6, 2, 19),
+      mk('D0291', 'R012', 'Desi House 12', 'Egg Biryani (Large)', 272, 4.9, 2, 24),
+      mk('D1646', 'R066', 'Dragon Hub 66', 'Lemon Rice (Large)', 343, 4.1, 1, 25),
+      mk('D2230', 'R090', 'Tiffin Junction 90', 'Lemon Rice', 341, 3.4, 1, 23),
+    ];
+    const screenshotReply = [
+      'For delivery within 25 minutes, here are some great options:',
+      '- Urban Darbar 24 (Seafood): Fastest is Crab Masala (4.8★, 19 min, ₹592).',
+      '- Desi House 12 (Biryani): Offers Mutton Biryani (4.6★, 19 min, ₹272) and Egg Biryani (4.9★, 24 min, ₹272).',
+      '- Dragon Hub 66 (South Indian): Offers Lemon Rice (4.1★, 25 min, ₹343).',
+    ].join('\n');
+    expect(pickOffers(screenshotPool, screenshotReply, new Set(), false).map((d) => d.dish_id)).toEqual([
+      'D0577',
+      'D0289',
+      'D0291',
+      'D1646',
+    ]);
   });
 });

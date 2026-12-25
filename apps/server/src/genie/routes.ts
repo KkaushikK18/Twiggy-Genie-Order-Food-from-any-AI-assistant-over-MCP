@@ -9,6 +9,7 @@ import { usualFor } from './memory.js';
 import { dictationAvailable, dictationProvider } from './dictation.js';
 import { ttsAvailable } from './tts.js';
 import {
+  availableCuisines,
   loadUserContext,
   createApiToken,
   listOrders,
@@ -209,6 +210,7 @@ export function installGenie(app: Express, ctx: CommerceContext, auth: RequestHa
           } else {
             const snapshotBeforeAgent = structuredClone(state);
             const userCtx = await loadUserContext(ctx.db, userId);
+            const cuisines = userCtx.address?.city ? await availableCuisines(ctx, userCtx.address.city, ctx.db) : [];
             const result = await runAgent(
               state,
               input,
@@ -224,6 +226,7 @@ export function installGenie(app: Express, ctx: CommerceContext, auth: RequestHa
                 allergens: userCtx.profile.allergens,
                 budget: userCtx.profile.budgetPaise === null ? null : userCtx.profile.budgetPaise / 100,
                 city: userCtx.address?.city ?? null,
+                availableCuisines: cuisines,
               },
               orders,
               favorite,

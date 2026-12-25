@@ -988,3 +988,100 @@
   color: var(--iris);
   font-weight: 700;
 }
+
+/* Friendly live thinking indicator */
+.genie-reply.thinking .avatar {
+  animation: genie-float 2.2s ease-in-out infinite;
+}
+.genie-thinking {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  padding-top: 2px;
+}
+.thinking-pill {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  max-width: 100%;
+  padding: 9px 14px;
+  border-radius: 999px;
+  border: 1px solid #e7ddf8;
+  background: linear-gradient(135deg, #fbf9ff 0%, #f3ecff 100%);
+  box-shadow: 0 3px 12px #5e3a8710;
+  color: #4f2592;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.thinking-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3.5px;
+  flex: none;
+}
+.thinking-dots i {
+  display: block;
+  width: 5.5px;
+  height: 5.5px;
+  border-radius: 50%;
+  background: var(--iris);
+  animation: thinking-bounce 1.2s ease-in-out infinite;
+}
+.thinking-dots i:nth-child(2) {
+  animation-delay: 0.16s;
+}
+.thinking-dots i:nth-child(3) {
+  animation-delay: 0.32s;
+}
+.thinking-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.thinking-count {
+  font-size: 11px;
+  font-weight: 700;
+  color: #6b43ad;
+  background: #ffffffbf;
+  border: 1px solid #e3d6f8;
+  border-radius: 999px;
+  padding: 1px 7px;
+  white-space: nowrap;
+  flex: none;
+}
+.live-details {
+  width: 100%;
+  max-width: 460px;
+}
+.live-details summary {
+  font-size: 11.5px;
+  color: #7c679c;
+  padding: 3px 2px;
+  cursor: pointer;
+}
+.live-details summary:hover {
+  color: #5a219c;
+}
+@keyframes thinking-bounce {
+  0%,
+  80%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.45;
+  }
+  40% {
+    transform: translateY(-3.5px);
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .genie-reply.thinking .avatar,
+  .thinking-dots i {
+    animation: none;
+  }
+  .thinking-dots i {
+    opacity: 0.8;
+  }
+}

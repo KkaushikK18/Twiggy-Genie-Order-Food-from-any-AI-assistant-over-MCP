@@ -161,6 +161,34 @@ function unverifiedAllergenNotes(policy: EffectivePolicy): string[] {
   return terms.length ? [`The catalogue cannot verify these allergens: ${terms.join(', ')}. Dishes cannot be ordered with these exclusions.`] : [];
 }
 
+export interface AvailableCuisine {
+  cuisine: string;
+  open_restaurants: number;
+}
+
+/** Open, accepting cuisines in the given city, sorted by restaurant count descending. */
+export async function availableCuisines(
+  ctx: CommerceContext,
+  rawCity: string,
+  db: DbOrTx = ctx.db,
+): Promise<AvailableCuisine[]> {
+  const city = normaliseCity(rawCity);
+  if (!city) return [];
+  const now = ctx.now();
+  const rRows = await db
+    .select()
+    .from(restaurants)
+    .where(and(eq(restaurants.city, city), eq(restaurants.delisted, false)));
+  const counts = new Map<string, number>();
+  for (const r of rRows) {
+    if (!restaurantStatus(r, now, ctx.config.openHoursPolicy).acceptingOrders) continue;
+    counts.set(r.cuisine, (counts.get(r.cuisine) ?? 0) + 1);
+  }
+  return [...counts.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([cuisine, open_restaurants]) => ({ cuisine, open_restaurants }));
+}
+
 export async function searchRestaurants(
   ctx: CommerceContext,
   principal: Principal,
@@ -275,6 +303,27 @@ export async function searchRestaurants(
     const safeMatches = candidates.filter((c) => matchesFilter(c, filter));
     const blockedBySafety = safeMatches.filter((c) => !c.ev.summary.eligible && c.status.acceptingOrders).length;
     notes.push('No single dish satisfies all of the requested filters together.');
+    if (filter.cuisine) {
+      const needle = filter.cuisine.toLowerCase();
+      const cuisineMatches = rRows.filter((r) => r.cuisine.toLowerCase().includes(needle));
+      const openCuisineMatches = cuisineMatches.filter((r) => restaurantStatus(r, now, ctx.config.openHoursPolicy).acceptingOrders);
+      if (openCuisineMatches.length === 0) {
+        const openCounts = new Map<string, number>();
+        for (const r of rRows) {
+          if (!restaurantStatus(r, now, ctx.config.openHoursPolicy).acceptingOrders) continue;
+          openCounts.set(r.cuisine, (openCounts.get(r.cuisine) ?? 0) + 1);
+        }
+        const openList = [...openCounts.entries()]
+          .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+          .map(([c, n]) => `${c} (${n})`)
+          .join(', ');
+        const label = toPlainLabel(input.cuisine!, 40);
+        if (cuisineMatches.length > 0)
+          notes.push(`All ${cuisineMatches.length} "${label}" restaurant(s) in ${city} are currently closed. Open cuisines here: ${openList || 'none'}.`);
+        else
+          notes.push(`There are 0 open "${label}" restaurants in ${city}. Open cuisines here: ${openList || 'none'}.`);
+      }
+    }
     if (blockedBySafety)
       notes.push(`${blockedBySafety} dish(es) matched the filters but conflict with your diet or allergen restrictions; those are never offered.`);
     const relax: [string, Partial<DishFilter>][] = [

@@ -10,28 +10,76 @@ import { DietMark, DishPhoto } from '../shared/bits.js';
 import { genieControl } from './Composer.js';
 import { RichText } from './Markdown.js';
 
-function Trace({ steps, mode, live = false }: { steps: (Step | Exchange['tools'][number])[]; mode?: string; live?: boolean }) {
+const LIVE_LABEL: Record<string, string> = {
+  search_restaurants: 'Finding the best dishes',
+  get_menu: 'Looking through the menu',
+  add_to_cart: 'Updating your bag',
+  view_cart: 'Checking your bag',
+  preview_order: 'Preparing your order review',
+  place_order: 'Placing your order',
+  track_order: 'Checking your order status',
+  cancel_order: 'Updating your order',
+};
+
+function TraceRows({ steps }: { steps: (Step | Exchange['tools'][number])[] }) {
+  return (
+    <ol className="trace">
+      {steps.map((s, i) => {
+        const state = 'state' in s ? s.state : s.code ? 'failed' : 'done';
+        return (
+          <li key={i} className={`trace-step ${state}`}>
+            {state === 'running' ? <Loader2 size={13} className="spin" /> : state === 'failed' ? <CircleX size={13} /> : <CircleCheck size={13} />}
+            <span>{TOOL_LABEL[s.name] ?? s.name}</span>
+            <code>{s.name}</code>
+            <span className="step-status">{state === 'done' ? 'Done' : state === 'failed' ? 'Failed' : 'Running'}</span>
+            <small>
+              {s.ms !== undefined ? `${s.ms} ms` : ''}
+              {s.count !== undefined ? ` · ${s.count} results` : ''}
+              {s.code ? ` · ${s.code}` : ''}
+            </small>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function LiveThinking({ status, steps }: { status: string; steps: Step[] }) {
+  const running = [...steps].reverse().find((s) => s.state === 'running');
+  const label = running
+    ? `${LIVE_LABEL[running.name] ?? TOOL_LABEL[running.name] ?? 'Working on it'}…`
+    : status || (steps.length ? 'Putting together your reply…' : 'Thinking…');
+
+  return (
+    <div className="genie-thinking">
+      <div className="thinking-pill">
+        <span className="thinking-dots" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+        </span>
+        <span className="thinking-label">{label}</span>
+        {steps.length > 0 && (
+          <span className="thinking-count">
+            {steps.length} {steps.length === 1 ? 'step' : 'steps'}
+          </span>
+        )}
+      </div>
+      {steps.length > 0 && (
+        <details className="trace-details live-details">
+          <summary>View live steps</summary>
+          <TraceRows steps={steps} />
+        </details>
+      )}
+    </div>
+  );
+}
+
+function Trace({ steps, mode }: { steps: (Step | Exchange['tools'][number])[]; mode?: string }) {
   const fallback = mode === 'Local fallback' && (
     <p className="fallback-note">Genie used local rules because Gemini didn’t return a usable result.</p>
   );
   if (!steps.length) return fallback || null;
-  const rows = steps.map((s, i) => {
-    const state = 'state' in s ? s.state : s.code ? 'failed' : 'done';
-    return (
-      <li key={i} className={`trace-step ${state}`}>
-        {state === 'running' ? <Loader2 size={13} className="spin" /> : state === 'failed' ? <CircleX size={13} /> : <CircleCheck size={13} />}
-        <span>{TOOL_LABEL[s.name] ?? s.name}</span>
-        <code>{s.name}</code>
-        <span className="step-status">{state === 'done' ? 'Done' : state === 'failed' ? 'Failed' : 'Running'}</span>
-        <small>
-          {s.ms !== undefined ? `${s.ms} ms` : ''}
-          {s.count !== undefined ? ` · ${s.count} results` : ''}
-          {s.code ? ` · ${s.code}` : ''}
-        </small>
-      </li>
-    );
-  });
-  if (live) return <ol className="trace live">{rows}</ol>;
   return (
     <>
       {fallback}
@@ -39,7 +87,7 @@ function Trace({ steps, mode, live = false }: { steps: (Step | Exchange['tools']
         <summary>
           How Genie helped · {mode ?? 'Local rules'} · {steps.length} {steps.length === 1 ? 'step' : 'steps'}
         </summary>
-        <ol className="trace">{rows}</ol>
+        <TraceRows steps={steps} />
       </details>
     </>
   );
@@ -49,11 +97,14 @@ function Welcome({ compact }: { compact: boolean }) {
   const { user, snapshot, meal, genieBusy, setDraft, cart } = useApp();
   const first = user?.name.trim().split(/\s+/)[0];
   const cap = Math.min(300, user?.profile.budget ?? 300);
+  const hasDesserts = ['Bengaluru', 'Delhi', 'Pune'].includes(user?.address?.city ?? '');
   const prompts = [
     { Icon: Flame, title: 'Something spicy', hint: 'Under ' + rupees(cap), ask: 'Show me something spicy under ' + rupees(cap) },
     { Icon: Clock3, title: 'In a hurry', hint: 'Within 25 minutes', ask: 'Show me options within 25 minutes' },
     { Icon: Sparkles, title: meal ? meal.meal + ' ideas' : 'Surprise me', hint: 'For right now', ask: 'What should I eat now?' },
-    { Icon: Languages, title: 'Try Hinglish', hint: 'Kuch meetha', ask: 'Kuch meetha dikhao under ₹150' },
+    hasDesserts
+      ? { Icon: Languages, title: 'Try Hinglish', hint: 'Kuch meetha', ask: 'Kuch meetha dikhao under ₹150' }
+      : { Icon: Languages, title: 'Try Hinglish', hint: 'Kuch teekha', ask: 'Kuch teekha dikhao under ' + rupees(cap) },
   ];
   function suggest(text: string) {
     setDraft(text);
@@ -292,7 +343,9 @@ export function Conversation({ compact = false }: { compact?: boolean }) {
                               className="offer-add"
                               aria-label={'Add ' + d.name}
                               disabled={genieBusy}
-                              onClick={() => void send('The ' + ['first', 'second', 'third', 'fourth'][k] + ' one')}
+                              onClick={() =>
+                                void send('The ' + (['first', 'second', 'third', 'fourth', 'fifth', 'sixth'][k] ?? String(k + 1)) + ' one')
+                              }
                             >
                               <Plus size={15} /> Add
                             </button>
@@ -332,11 +385,10 @@ export function Conversation({ compact = false }: { compact?: boolean }) {
         {live && (
           <article className="exchange">
             <div className="bubble user">{displayTurn(live.sent)}</div>
-            <div className="genie-reply">
+            <div className={live.answer ? 'genie-reply' : 'genie-reply thinking'}>
               <img className="avatar" src={MASCOT.small} alt="" width={28} height={28} />
               <div className="reply-body" role="status">
                 {live.fallback && <p className="fallback-note">Switching to local rules…</p>}
-                <Trace steps={live.steps} live />
                 {live.answer ? (
                   <>
                     <RichText text={live.answer} />
@@ -347,9 +399,15 @@ export function Conversation({ compact = false }: { compact?: boolean }) {
                         </button>
                       </div>
                     )}
+                    {live.steps.length > 0 && (
+                      <details className="trace-details live-details">
+                        <summary>View live steps · {live.steps.length}</summary>
+                        <TraceRows steps={live.steps} />
+                      </details>
+                    )}
                   </>
                 ) : (
-                  live.status && <p className="progress">{live.status}</p>
+                  <LiveThinking status={live.status} steps={live.steps} />
                 )}
               </div>
             </div>

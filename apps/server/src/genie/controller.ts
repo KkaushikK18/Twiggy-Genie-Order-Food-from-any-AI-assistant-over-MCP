@@ -670,7 +670,14 @@ export async function respond(
         (key === context.meal ? 'I put ' + key.toLowerCase() + ' picks first. ' : 'I put ' + key + ' first. ');
     }
   }
-  const options = pool.slice(0, 3);
+  const seenDish = new Set<string>();
+  const uniquePool = pool.filter((d) => {
+    const k = d.restaurant_id + '::' + d.name.trim().toLowerCase();
+    if (seenDish.has(k)) return false;
+    seenDish.add(k);
+    return true;
+  });
+  const options = uniquePool.slice(0, 3);
   // Dishes with unverifiable allergens cannot become offers. Say so
   const unverified = result.applied_policy.unverified_allergens;
   if (unverified.length) {

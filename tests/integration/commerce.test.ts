@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
 import {
   advanceDueOrders,
+  availableCuisines,
   cancelOrder,
   CommerceError,
   getMenu,
@@ -485,5 +486,29 @@ describe('Day 1 delivery and policy boundaries', () => {
     const d = await findDish(env, sql`${OPEN_BLR} and d.veg_type = 'veg'`);
     await expectCode(mutateCart(env.ctx, p, { dish_id: d.id }), 'NO_DELIVERY_ADDRESS');
     expect((await viewCart(env.ctx, p)).cart.items).toHaveLength(0);
+  });
+
+  it('reports available open cuisines per city and diagnoses missing or closed cuisines honestly', async () => {
+    const chennaiCuisines = await availableCuisines(env.ctx, 'Chennai');
+    const names = chennaiCuisines.map((c) => c.cuisine);
+    expect(names).toContain('Biryani');
+    expect(names).toContain('South Indian');
+    expect(names).toContain('Seafood');
+    expect(names).not.toContain('Street Food');
+    expect(names).not.toContain('Desserts');
+
+    const u = await newUser(env, { diet: 'nonveg', city: 'Chennai', budget: 1000 });
+    const missing = await searchRestaurants(env.ctx, P(u.userId), { cuisine: 'Street Food' });
+    expect(missing.results).toHaveLength(0);
+    const missingNotes = missing.notes.join(' ');
+    expect(missingNotes).toContain('There are 0 open "Street Food" restaurants in Chennai.');
+    expect(missingNotes).toContain('Open cuisines here:');
+    expect(missingNotes).toContain('Biryani');
+
+    const closed = await searchRestaurants(env.ctx, P(u.userId), { cuisine: 'North Indian' });
+    expect(closed.results).toHaveLength(0);
+    const closedNotes = closed.notes.join(' ');
+    expect(closedNotes).toContain('All 1 "North Indian" restaurant(s) in Chennai are currently closed.');
+    expect(closedNotes).toContain('Open cuisines here:');
   });
 });

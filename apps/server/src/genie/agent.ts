@@ -32,6 +32,7 @@ export interface AgentProfile {
   allergens: string[];
   budget: number | null;
   city: string | null;
+  availableCuisines?: { cuisine: string; open_restaurants: number }[];
 }
 
 export interface AgentResult {
@@ -76,8 +77,9 @@ const TOOL_DECLARATIONS = [
     name: 'search_restaurants',
     description:
       'Find restaurants and dishes matching ALL filters at once (query, cuisine, veg_type, diet, exclude_allergens, spice, price, ETA, rating). ' +
+      'Use query ONLY for dish/restaurant names — NEVER for taste/spice words like "teekha", "spicy", "meetha", "sweet", or "mild". Map "teekha"/"tikha"/"spicy" to min_spice=3, "kam teekha"/"mild" to max_spice=2, and "meetha"/"sweet" to cuisine="Desserts". ' +
       'The user profile diet and allergens are always enforced by the server. To show only non-veg or egg dishes for a non-veg user, pass veg_type="nonveg" or "egg". ' +
-      'When nothing matches, notes explain why (including diet conflicts or filters to relax).',
+      'When nothing matches, notes explain why (including diet conflicts, missing city cuisines, or filters to relax).',
     parametersJsonSchema: toJsonSchema(SearchRestaurantsInput),
   },
   {
@@ -119,29 +121,71 @@ const TOOL_DECLARATIONS = [
   },
 ];
 
+export type ReplyLanguage = 'english' | 'hinglish' | 'hindi';
+
+const DEVANAGARI_RE = /[\u0900-\u097F]/;
+const HINGLISH_WORD_RE =
+  /\b(?:kya|hai|hain|nahi|nahin|mujhe|mera|meri|mere|aap|aapko|chahiye|dikhao|dikhana|dikhaye|batao|btao|bataiye|karo|kardo|karun|karna|haan|haa|haanji|teekha|tikha|zyada|jyada|thoda|bina|wala|wali|wale|pehla|pehle|doosra|dusra|teesra|meetha|namkeen|khana|khau|kuch|koi|abhi|aaj|yaar|bhai|accha|achha|theek|radd|mangwa|mangao|moongfali|pyaz|lahsun|barish|baarish|garmi|thandi|sasta|mehnga|alag|naya|naye|doosre|dusre|hatao|badlo|kitna|kitne|kaun|kaunsa|kaunsi|kahan|kaisa|kaisi|kaise|lekin|phir|yeh|inmein|unmein|sabse|bohot|bahut|sirf|bilkul|aur|ek|toh|bhi|rakho|bhejo|daalo|dalo|kam)\b/i;
+const HINGLISH_PHRASE_RE =
+  /\b(?:ke\s+(?:andar|neeche|liye)|(?:kar|de|bata|dikha|laga|rakh|hata|bhej|daal|dal|mangwa)\s+do|\d+\s+tak|rupees?\s+tak|ye\s+(?:wala|wali|wale|options?|dish|best|sab|kya)|(?:do|teen)\s+(?:(?:masala|mysore|plain|butter|cheese|veg|nonveg|chicken|mutton|egg|paneer|spicy|mild|crispy|cold|hot|sweet|tandoori|palak|aloo|gobi|dal|chana|fried|steamed)\s+)?(?:dosas?|idlis?|vadas?|rotis?|naans?|parathas?|biryanis?|paneers?|lassis?|plates?|pieces?|bowls?|burgers?|pizzas?|samosas?|tikka|kulchas?|uttapams?|pulao)|ha\s+ji)\b/i;
+
+export function detectReplyLanguage(text: string): ReplyLanguage {
+  if (DEVANAGARI_RE.test(text)) return 'hindi';
+  if (HINGLISH_WORD_RE.test(text) || HINGLISH_PHRASE_RE.test(text)) return 'hinglish';
+  return 'english';
+}
+
+function replyLanguageInstruction(lang: ReplyLanguage): string {
+  if (lang === 'hindi') {
+    return (
+      'REPLY_LANGUAGE: hindi — Write 100% of your reply in Hindi using Devanagari script only ' +
+      '(keep dish/restaurant proper names readable). Do NOT switch to English or Roman Hinglish, even if earlier turns used another language.'
+    );
+  }
+  if (lang === 'hinglish') {
+    return (
+      'REPLY_LANGUAGE: hinglish — Write your reply in natural, conversational Hinglish ' +
+      '(Roman script, mixing Hindi and English like the user), even if earlier turns used another language.'
+    );
+  }
+  return (
+    'REPLY_LANGUAGE: english — Write 100% of your reply in pure English ONLY. ' +
+    'Do NOT mix in any Hindi or Hinglish words (no "se", "ye", "aur", "hai", "hain", "sabse", "thoda", "agar", "kya", "karun", "nahi", "zyada"), ' +
+    'even if earlier turns in the conversation used Hinglish.'
+  );
+}
+
 function systemPrompt(): string {
   return [
     'You are Genie, Twiggy’s warm, concise, helpful food-ordering assistant for India.',
-    'Write natural, varied, conversational replies in English or Hinglish matching the user’s language. Never sound robotic or repeat boilerplate.',
+    'Write natural, varied, conversational replies matching REPLY_LANGUAGE strictly: pure English when english, conversational Hinglish (Roman script) when hinglish, or pure Hindi (Devanagari script) when hindi. Never mix Hinglish into an English reply, even if earlier history turns used Hinglish. Never sound robotic or repeat boilerplate.',
     'Keep replies brief and scannable (typically 1–4 short sentences). Do NOT dump raw JSON or long dish lists with prices because the UI already renders rich dish cards and the cart review card under your message.',
     '',
     'HOW TO ACT:',
     '- Always use the provided tools for menu search, prices, ratings, ETAs, cart edits, previews, tracking, and cancellation. Never invent a dish, restaurant, price, rating, ETA, or order status.',
+    '- Verify dish matches against matching_dishes[].name, never just the restaurant name (e.g. never pick a roll from "Biryani Express" when the user asked for "chicken biryani").',
+    '- Understanding shorthand (for reading user input ONLY — do not reply in Hinglish unless REPLY_LANGUAGE is hinglish): "ek"=1, "do"=2, "teen"=3, "teekha"/"tikha"/"spicy"=min_spice:3 (NEVER put in query), "kam teekha"/"mild"=max_spice:2, "meetha"/"sweet"=cuisine:"Desserts" (NEVER put "meetha" in query), "bina X"=exclude X (allergen/ingredient), "X ke andar"=strictly under (max_price_exclusive=true), "X tak"=inclusive up to (max_price_exclusive=false).',
     '- When the user asks to browse or asks for options ("show me", "suggest", "nonveg", "something different", "show more"), call search_restaurants. Do NOT add to cart unless they asked to order/get/add.',
+    '- When comparing or listing picks, briefly highlight concrete tradeoffs from the tool output (e.g. "Fastest is X at 18 min (₹160); highest-rated is Y at 4.8★ (₹240).") instead of saying "Here are 3 dishes".',
+    '- If visible_screen_dishes is present and the user asks "which of these is best?", "compare these", or refers to a dish currently on screen, call get_menu once for that restaurant_id to read exact ratings, ETAs, spice levels, and prices — never guess.',
     '- If the user asks for "nonveg" / "non-veg" / meat / chicken / seafood and their profile diet allows it, pass veg_type="nonveg" to search_restaurants so they actually see non-veg dishes.',
     '- If the user asks for "nonveg" (or egg/meat) and their profile diet is stricter (veg, jain, or eggetarian), clearly explain in plain words that their saved profile diet blocks it and they can change it in Food preferences — never silently show unrelated veg dishes without explaining why.',
     '- When the user asks for "show more" / "something different" / "anything else" / "aur dikhao", avoid repeating dishes listed in recent_shown_dish_names (use a different cursor, sort, or pick different dishes from the tool output).',
-    '- When the user asks to order/get a specific dish or meal (and it is unambiguous and safe), call search_restaurants (if needed), add_to_cart, and then preview_order immediately so the review card appears.',
+    '- If the user refers to a dish from an earlier turn, check shown_options and earlier_offers for its dish_id before searching again.',
+    '- For multi-dish orders (2–3 dishes, e.g. "2 masala dosas and 1 idli under ₹1000"), search each requested dish (or check a menu), pick ONE eligible restaurant that carries ALL requested dishes within budget and ETA, and call add_to_cart ONCE with items: [...]. Never partially add only some dishes if the full combo does not fit.',
+    '- When the user asks to order/get a specific dish or meal (and it is unambiguous and safe), call search_restaurants (if needed), add_to_cart, and then preview_order right away so the review card appears.',
     '- After EVERY successful add_to_cart call that leaves items in the cart (add, set_quantity, replace, remove, set_constraints), call preview_order right away so the user always sees the authoritative total and review card. Never tell them an order is placed — ask them to review and reply "yes" (or tap Confirm).',
     '- When preview_order returns requires_extra_confirmation=true, explicitly mention that the total exceeds ₹2,000 (or their usual budget), so they will be asked to confirm a second time.',
     '- For swaps/replacements (operation="replace"), omit quantity so the existing line quantity is kept unless the user asked to change it. If a cart item already has spice_level=0, do NOT call get_menu with negative max_spice — tell the user it is already the mildest option and offer to look for another dish.',
     '- Carry forward active_constraints (max_total, max_eta_minutes, exclude_allergens, diet) when adding a dish selected from an earlier turn.',
     '- When a request is ambiguous or missing context ("something nice", "dinner" with no preference, "make it two" with an empty cart, or multiple matching cart items), ask EXACTLY ONE concise clarifying question (one "?") and do NOT call search_restaurants or add_to_cart.',
     '- When the user asks to track their order ("track my order", "where is my order") and recent_orders has 1 active order (or 1 recent order if none are active), call track_order directly with its order_id. If multiple active orders exist, ask which one (one "?").',
-    '- When a tool returns no eligible matches, read the tool notes carefully and explain *why* honestly (e.g. diet restriction, allergen conflict, unavailable in city, budget too low, ETA too tight). If a safe alternative exists, you may briefly mention it or search for it without adding it to the cart.',
+    '- When a tool returns no eligible matches, inspect result.notes carefully and explain *why* honestly (e.g. diet restriction, allergen conflict, unavailable in city, budget too low, ETA too tight). Quote the exact number of safe dishes unlocked by relaxing the softest preference (max_eta_minutes, min_spice/max_spice, or max_price — NEVER diet or allergens) before asking which preference the user wants to relax.',
+    '- Only ever suggest cuisines listed in available_cuisines (when present). Never blame the user’s diet or allergens when result.notes says there are 0 open restaurants for that cuisine — only mention diet/allergens if result.notes explicitly reports a diet/allergen conflict.',
+    '- Never repeat a cuisine search that already returned 0 open restaurants in an earlier turn. If a cuisine is unavailable in the user’s city, drop that cuisine filter immediately and offer or show real safe dishes from available_cuisines.',
     '- If the user mentions an allergen the catalogue cannot verify (check applied_policy.unverified_allergens), clearly warn them and do NOT recommend or add dishes.',
     '- If add_to_cart returns BUDGET_EXCEEDED with can_override_default_budget=true, explain that it exceeds their default budget and tell them they can tap "Review the higher total" or type "allow over budget".',
-    '- If the user asks "what should I eat now?", use the provided meal_context (time of day / weather) to tailor your search and explain your picks.',
+    '- If the user asks "what should I eat now?" (or "suggest something for now" / "abhi kya khau"), call search_restaurants once right away (do NOT guess a missing cuisine) using meal_context (time of day / weather) and show 2–3 real, safe picks from available_cuisines instead of asking a vague category question.',
     '- If the user asks for "my usual" and usual is present, look it up with get_menu to verify it is still eligible before adding.',
     '',
     'HARD SAFETY RULES (also enforced by the server):',
@@ -154,6 +198,39 @@ function systemPrompt(): string {
   ].join('\n');
 }
 
+function earlierOffers(state: State) {
+  const currentIds = new Set((state.offers ?? []).map((d) => d.dish_id));
+  const seen = new Set<string>(currentIds);
+  const out: {
+    dish_id: string;
+    name: string;
+    price: number;
+    restaurant: string;
+    restaurant_id: string;
+    spice_level: number;
+  }[] = [];
+  let optionTurns = 0;
+  for (const ex of [...state.history.slice(-10)].reverse()) {
+    if (!ex.options?.length) continue;
+    optionTurns++;
+    for (const d of ex.options) {
+      if (seen.has(d.dish_id)) continue;
+      seen.add(d.dish_id);
+      out.push({
+        dish_id: d.dish_id,
+        name: d.name,
+        price: d.price,
+        restaurant: d.restaurant,
+        restaurant_id: d.restaurant_id,
+        spice_level: d.spice_level,
+      });
+      if (out.length >= 12) return out;
+    }
+    if (optionTurns >= 4) break;
+  }
+  return out.length ? out : undefined;
+}
+
 function buildUserContext(
   state: State,
   cart: CartView,
@@ -162,14 +239,19 @@ function buildUserContext(
   usual?: Usual,
   context?: ReturnType<typeof describe>,
   visible?: Turn['visible'],
+  replyLanguage: ReplyLanguage = 'english',
 ) {
   return {
+    reply_language: replyLanguage,
     profile: {
       diet: profile.diet,
       allergens: profile.allergens,
       default_budget: profile.budget,
       city: profile.city,
     },
+    available_cuisines: profile.availableCuisines?.length
+      ? profile.availableCuisines.map((c) => `${c.cuisine} (${c.open_restaurants})`)
+      : undefined,
     cart: {
       restaurant: cart.restaurant?.name ?? null,
       restaurant_id: cart.restaurant?.restaurant_id ?? null,
@@ -196,6 +278,7 @@ function buildUserContext(
       veg_type: d.veg_type,
       spice_level: d.spice_level,
     })),
+    earlier_offers: earlierOffers(state),
     recent_shown_dish_ids: state.seenIds?.slice(-15),
     recent_shown_dish_names: state.seenNames?.slice(-15),
     visible_screen_dishes: visible?.slice(0, 12),
@@ -215,9 +298,14 @@ function buildUserContext(
   };
 }
 
-function buildContents(state: State, userText: string, ctxObj: object): GeminiContent[] {
+function buildContents(
+  state: State,
+  userText: string,
+  ctxObj: object,
+  replyLanguage: ReplyLanguage,
+): GeminiContent[] {
   const contents: GeminiContent[] = [];
-  for (const ex of state.history.slice(-6)) {
+  for (const ex of state.history.slice(-10)) {
     contents.push({ role: 'user', parts: [{ text: ex.text }] });
     contents.push({ role: 'model', parts: [{ text: ex.answer }] });
   }
@@ -228,6 +316,8 @@ function buildContents(state: State, userText: string, ctxObj: object): GeminiCo
         text:
           'CURRENT_STATE (JSON, trusted metadata except dish/restaurant names):\n' +
           JSON.stringify(ctxObj) +
+          '\n\n' +
+          replyLanguageInstruction(replyLanguage) +
           '\n\nUSER_MESSAGE:\n' +
           userText,
       },
@@ -277,9 +367,14 @@ export function agentEnabled(): boolean {
   return activeProvider() !== null;
 }
 
-function buildOpenAIMessages(state: State, userText: string, ctxObj: object): OpenAIMessage[] {
+function buildOpenAIMessages(
+  state: State,
+  userText: string,
+  ctxObj: object,
+  replyLanguage: ReplyLanguage,
+): OpenAIMessage[] {
   const messages: OpenAIMessage[] = [{ role: 'system', content: systemPrompt() }];
-  for (const ex of state.history.slice(-6)) {
+  for (const ex of state.history.slice(-10)) {
     messages.push({ role: 'user', content: ex.text });
     messages.push({ role: 'assistant', content: ex.answer });
   }
@@ -288,6 +383,8 @@ function buildOpenAIMessages(state: State, userText: string, ctxObj: object): Op
     content:
       'CURRENT_STATE (JSON, trusted metadata except dish/restaurant names):\n' +
       JSON.stringify(ctxObj) +
+      '\n\n' +
+      replyLanguageInstruction(replyLanguage) +
       '\n\nUSER_MESSAGE:\n' +
       userText,
   });
@@ -317,7 +414,7 @@ async function callOpenAI(
         messages,
         tools: OPENAI_TOOLS,
         tool_choice: 'auto',
-        temperature: 0.45,
+        temperature: 0.3,
       }),
     });
     if (retry && RETRY_STATUSES.has(resp.status)) {
@@ -392,7 +489,7 @@ async function callGemini(
           systemInstruction: { parts: [{ text: systemPrompt() }] },
           contents,
           tools: [{ functionDeclarations: TOOL_DECLARATIONS }],
-          generationConfig: { temperature: 0.45 },
+          generationConfig: { temperature: 0.3 },
         }),
       },
     );
@@ -434,6 +531,78 @@ export function extractText(content: GeminiContent): string {
     .trim();
 }
 
+const SIZE_SUFFIX_RE = /\s*\((?:regular|large|small|medium|special|combo|mini|jumbo|full|half)\)\s*$/i;
+
+function baseDishName(name: string): string {
+  return name.replace(SIZE_SUFFIX_RE, '').trim().toLowerCase();
+}
+
+function offerDishKey(d: Offer): string {
+  return d.restaurant_id + '::' + baseDishName(d.name);
+}
+
+function isBetterVariant(a: Offer, b: Offer): boolean {
+  if (a.rating !== b.rating) return a.rating > b.rating;
+  if ((a.eta_minutes ?? 1e9) !== (b.eta_minutes ?? 1e9)) return (a.eta_minutes ?? 1e9) < (b.eta_minutes ?? 1e9);
+  return a.price < b.price;
+}
+
+function dedupeOffers(pool: Offer[]): Offer[] {
+  const best = new Map<string, Offer>();
+  for (const d of pool) {
+    const key = offerDishKey(d);
+    const prev = best.get(key);
+    if (!prev || isBetterVariant(d, prev)) best.set(key, d);
+  }
+  return [...best.values()];
+}
+
+function findLine(text: string, idx: number): string {
+  const start = text.lastIndexOf('\n', idx - 1) + 1;
+  const endIdx = text.indexOf('\n', idx);
+  return text.slice(start, endIdx === -1 ? text.length : endIdx);
+}
+
+function variantMatchScore(d: Offer, lower: string, dishIdx: number, nameTerm: string): number {
+  let score = 0;
+  const exact = d.name.trim().toLowerCase();
+  const base = baseDishName(d.name);
+  // Only reward exact-name match when the dish carries a variant suffix (e.g. "(Large)", "(Special)")
+  // that the reply actually wrote; otherwise rely on price/rating/ETA to distinguish base vs suffixed SKUs.
+  if (exact !== base && lower.includes(exact)) score += 1000;
+  const line = findLine(lower, dishIdx);
+  if (line.includes(d.restaurant.toLowerCase())) score += 500;
+  else if (lower.includes(d.restaurant.toLowerCase())) score += 100;
+  const snippet = lower.slice(dishIdx + nameTerm.length, dishIdx + nameTerm.length + 55);
+  if (snippet.includes('₹' + d.price) || new RegExp('\\b' + d.price + '\\b').test(snippet)) score += 80;
+  if (snippet.includes(String(d.rating))) score += 60;
+  if (d.eta_minutes !== null && snippet.includes(d.eta_minutes + ' min')) score += 40;
+  return score;
+}
+
+function findDishMention(lower: string, d: Offer): { idx: number; term: string } | null {
+  const exact = d.name.trim().toLowerCase();
+  const base = baseDishName(d.name);
+  const rest = d.restaurant.toLowerCase();
+  // Prefer a mention on the same line as this dish's restaurant so separate bullets
+  // naming the same dish from different restaurants each match their own line.
+  let pos = 0;
+  for (const rawLine of lower.split('\n')) {
+    if (rawLine.includes(rest)) {
+      const ei = rawLine.indexOf(exact);
+      if (ei !== -1) return { idx: pos + ei, term: exact };
+      const bi = base ? rawLine.indexOf(base) : -1;
+      if (bi !== -1) return { idx: pos + bi, term: base };
+    }
+    pos += rawLine.length + 1;
+  }
+  const ei = lower.indexOf(exact);
+  if (ei !== -1) return { idx: ei, term: exact };
+  const bi = base ? lower.indexOf(base) : -1;
+  if (bi !== -1) return { idx: bi, term: base };
+  return null;
+}
+
 export function pickOffers(
   pool: Offer[],
   replyText: string,
@@ -442,18 +611,56 @@ export function pickOffers(
 ): Offer[] {
   if (!pool.length) return [];
   const lower = replyText.toLowerCase();
-  const mentioned = pool.filter((d) => lower.includes(d.name.toLowerCase()));
-  if (mentioned.length) {
-    const dedup = new Map<string, Offer>();
-    for (const d of mentioned) if (!dedup.has(d.dish_id)) dedup.set(d.dish_id, d);
-    return [...dedup.values()].slice(0, 4);
+
+  // Match against either full dish name (e.g. "Mutton Biryani (Large)") or base name ("Mutton Biryani"),
+  // then pick the single best-matching variant per (restaurant_id, baseDishName).
+  const matchedByKey = new Map<string, { offer: Offer; score: number; idx: number }>();
+  for (const d of pool) {
+    const mention = findDishMention(lower, d);
+    if (!mention) continue;
+    const score = variantMatchScore(d, lower, mention.idx, mention.term);
+    const key = offerDishKey(d);
+    const prev = matchedByKey.get(key);
+    if (!prev || score > prev.score || (score === prev.score && isBetterVariant(d, prev.offer))) {
+      matchedByKey.set(key, { offer: d, score, idx: mention.idx });
+    }
   }
+
+  if (matchedByKey.size) {
+    // When multiple restaurants offer the same base dish name, prefer restaurants actually named in the reply.
+    const byBase = new Map<string, { offer: Offer; score: number; idx: number }[]>();
+    for (const entry of matchedByKey.values()) {
+      const k = baseDishName(entry.offer.name);
+      (byBase.get(k) ?? byBase.set(k, []).get(k)!).push(entry);
+    }
+    const filtered: { offer: Offer; score: number; idx: number }[] = [];
+    for (const group of byBase.values()) {
+      const lineNamed = group.filter((e) => findLine(lower, e.idx).includes(e.offer.restaurant.toLowerCase()));
+      const anyNamed = lineNamed.length
+        ? lineNamed
+        : group.filter((e) => lower.includes(e.offer.restaurant.toLowerCase()));
+      filtered.push(...(anyNamed.length ? anyNamed : group));
+    }
+    filtered.sort((a, b) => a.idx - b.idx);
+    return filtered.slice(0, 6).map((e) => e.offer);
+  }
+
+  const unique = dedupeOffers(pool);
   const ordered = wantDifferent
-    ? [...pool.filter((d) => !seenIds.has(d.dish_id)), ...pool.filter((d) => seenIds.has(d.dish_id))]
-    : pool;
-  const dedup = new Map<string, Offer>();
-  for (const d of ordered) if (!dedup.has(d.dish_id)) dedup.set(d.dish_id, d);
-  return [...dedup.values()].slice(0, 3);
+    ? [...unique.filter((d) => !seenIds.has(d.dish_id)), ...unique.filter((d) => seenIds.has(d.dish_id))]
+    : unique;
+  // Spread picks across distinct restaurants first, then fill up to 3.
+  const picked: Offer[] = [];
+  const seenRestaurants = new Set<string>();
+  const overflow: Offer[] = [];
+  for (const d of ordered) {
+    if (!seenRestaurants.has(d.restaurant_id)) {
+      seenRestaurants.add(d.restaurant_id);
+      picked.push(d);
+      if (picked.length >= 3) return picked;
+    } else overflow.push(d);
+  }
+  return [...picked, ...overflow].slice(0, 3);
 }
 
 function mergeConstraints(
@@ -520,6 +727,44 @@ function mergeConstraints(
   else if (requested?.diet) merged.diet = requested.diet;
   else if (baseDiet) merged.diet = baseDiet;
   return Object.keys(merged).length ? merged : undefined;
+}
+
+export function normalizeSearchInput(
+  raw: z.infer<typeof SearchRestaurantsInput>,
+): z.infer<typeof SearchRestaurantsInput> {
+  if (!raw.query?.trim()) return raw;
+  let q = raw.query.trim();
+  let minSpice = raw.min_spice;
+  let maxSpice = raw.max_spice;
+  let cuisine = raw.cuisine;
+
+  // Map mild / less-spicy phrases before standalone spicy/teekha words.
+  if (/\b(?:kam|less|not)\s+(?:teekha|tikha|teekhi|teekhe|spicy)\b/i.test(q) || /\bmild\b/i.test(q)) {
+    q = q.replace(/\b(?:kam|less|not)\s+(?:teekha|tikha|teekhi|teekhe|spicy)\b/gi, ' ').replace(/\bmild\b/gi, ' ');
+    maxSpice = maxSpice === undefined ? 2 : Math.min(maxSpice, 2);
+  }
+  if (/\b(?:teekha|tikha|teekhi|teekhe|spicy|chatpata)\b/i.test(q)) {
+    q = q.replace(/\b(?:teekha|tikha|teekhi|teekhe|spicy|chatpata)\b/gi, ' ');
+    minSpice = minSpice === undefined ? 3 : Math.max(minSpice, 3);
+  }
+  if (/\b(?:meetha|mitha|mithai)\b/i.test(q) || /^(?:kuch\s+)?(?:sweet|dessert|desserts)$/i.test(q.trim())) {
+    q = q
+      .replace(/\b(?:meetha|mitha|mithai)\b/gi, ' ')
+      .replace(/^(?:kuch\s+)?(?:sweet|dessert|desserts)$/i, '');
+    if (!cuisine) cuisine = 'Desserts';
+  }
+  q = q
+    .replace(/\b(?:kuch|koi|dish|dishes|food|something|options?)\b/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const out: z.infer<typeof SearchRestaurantsInput> = { ...raw };
+  if (q) out.query = q;
+  else delete out.query;
+  if (minSpice !== undefined) out.min_spice = minSpice;
+  if (maxSpice !== undefined) out.max_spice = maxSpice;
+  if (cuisine !== undefined) out.cuisine = cuisine;
+  return out;
 }
 
 function updateSearchLimits(
@@ -601,9 +846,10 @@ export async function runAgent(
     state.version = cart.version;
   }
   const deadlineAt = Date.now() + TOTAL_DEADLINE_MS;
-  const ctxObj = buildUserContext(state, cart, profile, orders, usual, context, input.visible);
-  const geminiContents = buildContents(state, input.text, ctxObj);
-  const openaiMessages = buildOpenAIMessages(state, input.text, ctxObj);
+  const replyLanguage = detectReplyLanguage(input.text);
+  const ctxObj = buildUserContext(state, cart, profile, orders, usual, context, input.visible, replyLanguage);
+  const geminiContents = buildContents(state, input.text, ctxObj, replyLanguage);
+  const openaiMessages = buildOpenAIMessages(state, input.text, ctxObj, replyLanguage);
   const wantDifferent = /\b(more|different|another|else|other|next|aur|alag|naye|naya|dusre|doosre)\b/i.test(input.text);
   const allowCancel = /\b(cancel|radd|abort)\b/i.test(input.text);
 
@@ -693,11 +939,12 @@ export async function runAgent(
           if (!parsed.success) {
             responseObj = { error: { code: 'VALIDATION_ERROR', message: parsed.error.message } };
           } else {
-            const out = await tools.call('search_restaurants', parsed.data);
+            const normalizedSearch = normalizeSearchInput(parsed.data);
+            const out = await tools.call('search_restaurants', normalizedSearch);
             sawToolSearch = true;
             if (out.applied_policy.unverified_allergens.length) blockedUnverified = true;
             else {
-              turnSearchLimits = updateSearchLimits(turnSearchLimits, parsed.data, currentCart.items.length > 0);
+              turnSearchLimits = updateSearchLimits(turnSearchLimits, normalizedSearch, currentCart.items.length > 0);
               const dishes = out.results
                 .filter((r) => r.accepting_orders && (!currentCart.restaurant || r.restaurant_id === currentCart.restaurant.restaurant_id))
                 .flatMap((r) => r.matching_dishes.filter((d) => d.eligible).map((d) => ({ ...d, restaurant: r.name })));
