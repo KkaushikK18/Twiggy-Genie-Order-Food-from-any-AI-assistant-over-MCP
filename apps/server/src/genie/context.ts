@@ -94,7 +94,7 @@ export function preferred(name: string, key: string) {
     'warm meals': /soup|dal|khichdi|curry|rasam|sambar/i,
     Breakfast: /dosa|idli|poha|paratha|upma|vada/i,
     Lunch: /biryani|thali|rice|rajma|chole/i,
-    'Snack time': /chaat|samosa|puri|pav|roll|sandwich|vada/i,
+    'Snack time': /chaat|samosa|puri|pav|roll|sandwich|vada|tikki|pakora|bajji|kachori|momos|bhel|puff/i,
     Dinner: /dal|curry|paneer|biryani|thali|masala/i,
     'Late night': /wrap|roll|noodles|sandwich|pizza|burger/i,
   };

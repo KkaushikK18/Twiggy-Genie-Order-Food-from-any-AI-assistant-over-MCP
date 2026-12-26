@@ -17,6 +17,9 @@ describe('time and city recommendations', () => {
     expect(preferred('Samosa', context(hour(18), { temperature: 25, rain: true }).match)).toBe(true);
     expect(preferred('Lassi', context(hour(13), { temperature: 36, rain: false }).match)).toBe(true);
     expect(preferred('Spinach soup', context(hour(13), { temperature: 15, rain: false }).match)).toBe(true);
+    expect(preferred('Aloo Tikki Chaat', 'Snack time')).toBe(true);
+    expect(preferred('Veg Momos', 'Snack time')).toBe(true);
+    expect(preferred('Veg Dum Biryani', 'Snack time')).toBe(false);
   });
   it('caches by city and never sends a street', async () => {
     const fetcher = vi

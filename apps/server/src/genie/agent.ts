@@ -15,7 +15,7 @@ import {
 } from '@twiggy/contracts';
 import { stricterDiet } from '@twiggy/commerce';
 import type { Receipt, Secret, State, Usual } from './controller.js';
-import type { describe } from './context.js';
+import { preferred, type describe } from './context.js';
 import { DEFAULT_GEMINI_MODEL } from './language.js';
 import { Denied, Tools, type Emit } from './tools.js';
 
@@ -196,7 +196,7 @@ function systemPrompt(): string {
     '- Never repeat a cuisine search that already returned 0 open restaurants in an earlier turn. If a cuisine is unavailable in the user’s city, drop that cuisine filter immediately and offer or show real safe dishes from available_cuisines.',
     '- If the user mentions an allergen the catalogue cannot verify (check applied_policy.unverified_allergens), clearly warn them and do NOT recommend or add dishes.',
     '- If add_to_cart returns BUDGET_EXCEEDED with can_override_default_budget=true, explain that it exceeds their default budget and tell them they can tap "Review the higher total" or type "allow over budget".',
-    '- If the user asks "what should I eat now?" (or "suggest something for now" / "abhi kya khau"), call search_restaurants once right away (do NOT guess a missing cuisine) using meal_context (time of day / weather) and show 2–3 real, safe picks from available_cuisines instead of asking a vague category question.',
+    '- If the user asks "what should I eat now?" (or "suggest something for now" / "abhi kya khau"), call search_restaurants once right away (do NOT guess a missing cuisine) using meal_context (time of day / weather). Prefer real eligible dishes listed in meal_context_matches (or matching meal_context.preference / meal_context.meal) before falling back to general top-rated dishes, and honestly state when this city has few or no typical options for that time/weather — never invent unavailable dishes.',
     '- If the user asks for "my usual" and usual is present, look it up with get_menu to verify it is still eligible before adding.',
     '',
     'HARD SAFETY RULES (also enforced by the server):',
@@ -609,6 +609,102 @@ function findTermIndex(text: string, term: string): number {
   const re = new RegExp(`(?<![a-z0-9])${escapeRegExp(term)}(?:es|s)?(?![a-z0-9])`, 'i');
   const m = re.exec(text);
   return m ? m.index : -1;
+}
+
+function baseDishDisplayName(name: string): string {
+  return name.replace(SIZE_SUFFIX_RE, '').trim();
+}
+
+export interface MealContextMatches {
+  matched_for: string | null;
+  matching_dish_types: string[];
+  note: string;
+}
+
+export function rankResultsForMeal<
+  D extends { dish_id: string; name: string; eligible: boolean },
+  R extends { accepting_orders: boolean; matching_dishes: D[] },
+>(
+  results: R[],
+  context: ReturnType<typeof describe>,
+  prevSeen: Set<string>,
+  wantDifferent: boolean,
+): { ranked: R[]; mealMatches: MealContextMatches } {
+  const tierOf = (r: R, d: D) => {
+    if (!r.accepting_orders || !d.eligible) return 0;
+    if (preferred(d.name, context.match)) return 2;
+    if (context.match !== context.meal && preferred(d.name, context.meal)) return 1;
+    return 0;
+  };
+  let bestGlobalTier = 0;
+  const annotated = results.map((r, origIdx) => {
+    let maxTier = 0;
+    const orderedDishes = r.matching_dishes
+      .map((d, dIdx) => {
+        const tier = tierOf(r, d);
+        if (tier > maxTier) maxTier = tier;
+        const unseen = wantDifferent && !prevSeen.has(d.dish_id) ? 1 : 0;
+        return { d, dIdx, tier, unseen };
+      })
+      .sort((a, b) => b.unseen - a.unseen || b.tier - a.tier || a.dIdx - b.dIdx);
+    // Deduplicate base dish names in the trimmed model view so variant SKUs (Combo/Large/Special)
+    // don't crowd out distinct dishes when showcasing meal/weather matches.
+    const seenBases = new Set<string>();
+    const deduped: D[] = [];
+    for (const entry of orderedDishes) {
+      const base = baseDishName(entry.d.name);
+      if (seenBases.has(base)) continue;
+      seenBases.add(base);
+      deduped.push(entry.d);
+    }
+    if (maxTier > bestGlobalTier) bestGlobalTier = maxTier;
+    return {
+      r: { ...r, matching_dishes: deduped },
+      origIdx,
+      maxTier,
+      openRank: r.accepting_orders ? 1 : 0,
+    };
+  });
+  annotated.sort((a, b) => b.openRank - a.openRank || b.maxTier - a.maxTier || a.origIdx - b.origIdx);
+
+  const types: string[] = [];
+  const seenTypeKeys = new Set<string>();
+  if (bestGlobalTier > 0) {
+    for (const item of annotated) {
+      if (!item.r.accepting_orders) continue;
+      for (const d of item.r.matching_dishes) {
+        if (tierOf(item.r, d) !== bestGlobalTier) continue;
+        const key = baseDishName(d.name);
+        if (seenTypeKeys.has(key)) continue;
+        seenTypeKeys.add(key);
+        types.push(baseDishDisplayName(d.name));
+      }
+    }
+  }
+  const matchedFor = bestGlobalTier === 2 ? context.match : bestGlobalTier === 1 ? context.meal : null;
+  let note: string;
+  if (!matchedFor) {
+    note =
+      context.match !== context.meal
+        ? `No open safe dishes specifically match ${context.match} or ${context.meal} in this city right now. Be honest about that before offering top-rated safe alternatives from the results.`
+        : `No open safe dishes specifically match ${context.meal} in this city right now. Be honest about that before offering top-rated safe alternatives from the results.`;
+  } else if (types.length <= 2) {
+    const fallbackNote =
+      bestGlobalTier === 1 ? ` No open safe dishes specifically match ${context.match}; showing ${context.meal} matches instead.` : '';
+    note = `Only ${types.length} open safe dish type(s) specifically match ${matchedFor} right now (${types.join(', ')}).${fallbackNote} Lead with these real matches and honestly mention that typical ${matchedFor.toLowerCase()} options are limited in this city — never invent unavailable dishes.`;
+  } else {
+    const fallbackNote =
+      bestGlobalTier === 1 ? ` No open safe dishes specifically match ${context.match}; showing ${context.meal} matches instead.` : '';
+    note = `Prioritize these real open safe ${matchedFor.toLowerCase()} matches first: ${types.slice(0, 6).join(', ')}.${fallbackNote}`;
+  }
+  return {
+    ranked: annotated.map((a) => a.r),
+    mealMatches: {
+      matched_for: matchedFor,
+      matching_dish_types: types.slice(0, 8),
+      note,
+    },
+  };
 }
 
 function offerDishKey(d: Offer): string {
@@ -1379,7 +1475,15 @@ export async function runAgent(
             responseObj = { error: { code: 'VALIDATION_ERROR', message: parsed.error.message } };
           } else {
             const normalizedSearch = normalizeSearchInput(parsed.data);
-            const out = await tools.call('search_restaurants', normalizedSearch);
+            const useMealRanking = Boolean(context && !normalizedSearch.query && !normalizedSearch.cuisine);
+            const searchCallArgs = useMealRanking
+              ? {
+                  ...normalizedSearch,
+                  limit: Math.max(normalizedSearch.limit ?? 20, 20),
+                  dishes_per_restaurant: Math.max(normalizedSearch.dishes_per_restaurant ?? 25, 25),
+                }
+              : normalizedSearch;
+            const out = await tools.call('search_restaurants', searchCallArgs);
             sawToolSearch = true;
             if (out.applied_policy.unverified_allergens.length) blockedUnverified = true;
             else {
@@ -1393,14 +1497,20 @@ export async function runAgent(
             // Server-side searchPool retains the full objects for pickOffers.
             const maxRestaurants = wantDifferent ? 8 : 6;
             const maxDishes = wantDifferent ? 4 : 3;
+            const mealRanked =
+              useMealRanking && !blockedUnverified && context
+                ? rankResultsForMeal(out.results, context, prevSeen, wantDifferent)
+                : null;
+            const sourceResults = mealRanked ? mealRanked.ranked : out.results;
             const trimmed = {
-              results: out.results.slice(0, maxRestaurants).map((r) => {
-                const ordered = wantDifferent
-                  ? [
-                      ...r.matching_dishes.filter((d) => !prevSeen.has(d.dish_id)),
-                      ...r.matching_dishes.filter((d) => prevSeen.has(d.dish_id)),
-                    ]
-                  : r.matching_dishes;
+              results: sourceResults.slice(0, maxRestaurants).map((r) => {
+                const ordered =
+                  !mealRanked && wantDifferent
+                    ? [
+                        ...r.matching_dishes.filter((d) => !prevSeen.has(d.dish_id)),
+                        ...r.matching_dishes.filter((d) => prevSeen.has(d.dish_id)),
+                      ]
+                    : r.matching_dishes;
                 return {
                   restaurant_id: r.restaurant_id,
                   name: r.name,
@@ -1417,6 +1527,7 @@ export async function runAgent(
               total_restaurants: out.total_restaurants,
               ...(out.next_cursor ? { next_cursor: out.next_cursor } : {}),
               applied_policy: out.applied_policy,
+              ...(mealRanked ? { meal_context_matches: mealRanked.mealMatches } : {}),
               ...(out.notes.length ? { notes: out.notes } : {}),
             };
             responseObj = { result: trimmed };

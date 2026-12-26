@@ -8,6 +8,7 @@ import {
   extractOrdinalIndex,
   normalizeSearchInput,
   pickOffers,
+  rankResultsForMeal,
   runAgent,
 } from '../../apps/server/src/genie/agent.js';
 import type { State } from '../../apps/server/src/genie/controller.js';
@@ -2133,5 +2134,247 @@ describe('Gemini conversational agent', () => {
     expect(sys).toContain('do NOT answer the off-topic question');
     expect(sys).toContain('ALWAYS call search_restaurants with query set to that exact dish name');
     expect(sys).toContain('shown_options is empty');
+  });
+
+  it('surfaces real open eligible meal/weather matches honestly before general top-rated dishes', async () => {
+    const mkDish = (id: string, name: string, eligible = true, rating = 4.6) => ({
+      dish_id: id,
+      restaurant_id: 'R',
+      name,
+      veg_type: 'veg' as const,
+      jain_friendly: false,
+      spice_level: 1,
+      allergens: [],
+      price: 250,
+      prep_minutes: 10,
+      eta_minutes: 25,
+      rating,
+      eligible,
+      blocked_reasons: eligible ? [] : ['Blocked'],
+      warnings: [],
+    });
+
+    // Mirrors Chennai at 4:28 PM IST (Snack time): snack dishes sit below Millet Khichdi / Masala Dosa / Biryani.
+    const chennaiResults = [
+      {
+        restaurant_id: 'R108',
+        name: 'Grill Darbar 108',
+        accepting_orders: true,
+        matching_dishes: [mkDish('D1', 'Veg Dum Biryani (Regular)', true, 4.5)],
+      },
+      {
+        restaurant_id: 'R018',
+        name: 'Masala Junction 18',
+        accepting_orders: true,
+        matching_dishes: [
+          mkDish('D2', 'Masala Dosa (Large)', true, 4.9),
+          mkDish('D3', 'Medu Vada (Special)', true, 4.7),
+        ],
+      },
+      {
+        restaurant_id: 'R006',
+        name: 'Sweet House 6',
+        accepting_orders: true,
+        matching_dishes: [
+          mkDish('D4', 'Millet Khichdi', true, 4.7),
+          mkDish('D5', 'Sprouts Chaat (Large)', false, 4.9), // ineligible variant must NOT beat eligible one
+          mkDish('D6', 'Sprouts Chaat (Special)', true, 4.6),
+          mkDish('D7', 'Sprouts Chaat (Combo)', true, 4.5), // duplicate base dish deduped in model view
+          mkDish('D8', 'Quinoa Salad', true, 4.4),
+        ],
+      },
+      {
+        restaurant_id: 'R090',
+        name: 'Tiffin Junction 90',
+        accepting_orders: false, // closed restaurant must NEVER be boosted
+        matching_dishes: [mkDish('D9', 'Samosa Chaat', true, 5.0)],
+      },
+    ];
+
+    const snackCtx = { meal: 'Snack time', match: 'Snack time', weather: null, label: 'Snack time' };
+    const { ranked, mealMatches } = rankResultsForMeal(chennaiResults, snackCtx, new Set(), false);
+    expect(ranked.map((r) => r.name)).toEqual([
+      'Masala Junction 18',
+      'Sweet House 6',
+      'Grill Darbar 108',
+      'Tiffin Junction 90',
+    ]);
+    expect(ranked[0].matching_dishes[0].dish_id).toBe('D3');
+    // Sweet House 6 puts eligible Sprouts Chaat (Special) first, skips ineligible Large & duplicate Combo, keeps diversity.
+    expect(ranked[1].matching_dishes.map((d) => d.dish_id)).toEqual(['D6', 'D4', 'D8']);
+    expect(mealMatches.matched_for).toBe('Snack time');
+    expect(mealMatches.matching_dish_types).toEqual(['Medu Vada', 'Sprouts Chaat']);
+    expect(mealMatches.note).toContain('Only 2 open safe dish type(s)');
+    expect(mealMatches.note).toContain('limited in this city');
+
+    // Weather fallback: rainy "hot snacks" has 0 hits (Sprouts Chaat has no vada/samosa/pakora),
+    // so it falls back honestly to "Snack time".
+    const rainyCtx = { meal: 'Snack time', match: 'hot snacks', weather: { temperature: 26, rain: true }, label: 'Snack time · 26°C · Rain' };
+    const rainy = rankResultsForMeal(
+      [
+        {
+          restaurant_id: 'R006',
+          name: 'Sweet House 6',
+          accepting_orders: true,
+          matching_dishes: [mkDish('D6', 'Sprouts Chaat (Special)', true, 4.6)],
+        },
+      ],
+      rainyCtx,
+      new Set(),
+      false,
+    );
+    expect(rainy.mealMatches.matched_for).toBe('Snack time');
+    expect(rainy.mealMatches.note).toContain('No open safe dishes specifically match hot snacks');
+
+    // Zero matches: cool treats on a hot day when none exist -> honest null match note.
+    const hotCtx = { meal: 'Lunch', match: 'cool treats', weather: { temperature: 36, rain: false }, label: 'Lunch · 36°C' };
+    const hot = rankResultsForMeal(
+      [
+        {
+          restaurant_id: 'R018',
+          name: 'Masala Junction 18',
+          accepting_orders: true,
+          matching_dishes: [mkDish('D2', 'Masala Dosa (Large)', true, 4.9)],
+        },
+      ],
+      hotCtx,
+      new Set(),
+      false,
+    );
+    expect(hot.mealMatches.matched_for).toBeNull();
+    expect(hot.mealMatches.matching_dish_types).toEqual([]);
+    expect(hot.mealMatches.note).toContain('No open safe dishes specifically match cool treats');
+
+    // End-to-end in runAgent: unfiltered search expands limit/dishes_per_restaurant and attaches meal_context_matches;
+    // explicit dish query is NOT rewritten or meal-ranked.
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.stubEnv('GENIE_MODE', 'live');
+    vi.stubEnv('GENIE_PROVIDER', 'gemini');
+    vi.stubEnv('GEMINI_API_KEY', 'test-only');
+
+    const tools = makeTools({
+      search_restaurants: () => ({
+        results: chennaiResults.slice(0, 3).map((r) => ({
+          ...r,
+          city: 'Chennai',
+          cuisine: 'South Indian',
+          rating: 4.7,
+          price_band: 2,
+          open_now: true,
+          open_hours: '10:00-23:00',
+          distance_km: 2,
+          travel_minutes: 10,
+          about: null,
+          about_withheld: false,
+          matching_dish_count: r.matching_dishes.length,
+        })),
+        total_restaurants: 3,
+        next_cursor: null,
+        applied_policy: {
+          diet: 'veg',
+          allowed_veg_types: ['veg'],
+          jain_required: false,
+          excluded_allergens: [],
+          unverified_allergens: [],
+          budget_limit: 500,
+        },
+        notes: [],
+      }),
+    });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResp({
+          candidates: [{ content: { role: 'model', parts: [{ functionCall: { name: 'search_restaurants', args: {} } }] } }],
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResp({
+          candidates: [
+            {
+              content: {
+                role: 'model',
+                parts: [
+                  {
+                    text: 'For snack time in Chennai, options are limited:\n1. **Medu Vada (Special)** — Masala Junction 18\n2. **Sprouts Chaat (Special)** — Sweet House 6',
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const res = await runAgent(
+      { history: [], ids: [] },
+      { id: '00000000-0000-4000-8000-000000000072', revision: 0, text: 'What should I eat now?' },
+      emptyCart(),
+      { id: 't28', text: 'What should I eat now?', answer: '', tools: [] },
+      tools,
+      vi.fn(),
+      vi.fn(),
+      { diet: 'veg', allergens: [], budget: 500, city: 'Chennai' },
+      [],
+      undefined,
+      snackCtx,
+    );
+    expect(res.status).toBe('answered');
+    expect(tools.call).toHaveBeenCalledWith('search_restaurants', { limit: 20, dishes_per_restaurant: 25 });
+    const toolResponse = JSON.stringify(
+      JSON.parse(String(fetchMock.mock.calls[1][1].body)).contents.at(-1).parts[0].functionResponse.response,
+    );
+    expect(toolResponse).toContain('meal_context_matches');
+    expect(toolResponse).toContain('Medu Vada');
+    expect(toolResponse).toContain('Sprouts Chaat');
+
+    // Explicit query ("biryani") is NOT expanded or meal-ranked.
+    const toolsExplicit = makeTools({
+      search_restaurants: () => ({
+        results: [],
+        total_restaurants: 0,
+        next_cursor: null,
+        applied_policy: {
+          diet: 'veg',
+          allowed_veg_types: ['veg'],
+          jain_required: false,
+          excluded_allergens: [],
+          unverified_allergens: [],
+          budget_limit: 500,
+        },
+        notes: [],
+      }),
+    });
+    const fetchExplicit = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResp({
+          candidates: [
+            { content: { role: 'model', parts: [{ functionCall: { name: 'search_restaurants', args: { query: 'biryani' } } }] } },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResp({ candidates: [{ content: { role: 'model', parts: [{ text: 'No biryani matches.' }] } }] }),
+      );
+    vi.stubGlobal('fetch', fetchExplicit);
+    await runAgent(
+      { history: [], ids: [] },
+      { id: '00000000-0000-4000-8000-000000000071', revision: 0, text: 'show biryani for snack time' },
+      emptyCart(),
+      { id: 't29', text: 'show biryani for snack time', answer: '', tools: [] },
+      toolsExplicit,
+      vi.fn(),
+      vi.fn(),
+      { diet: 'veg', allergens: [], budget: 500, city: 'Chennai' },
+      [],
+      undefined,
+      snackCtx,
+    );
+    expect(toolsExplicit.call).toHaveBeenCalledWith('search_restaurants', { query: 'biryani' });
+    const explicitResp = JSON.stringify(
+      JSON.parse(String(fetchExplicit.mock.calls[1][1].body)).contents.at(-1).parts[0].functionResponse.response,
+    );
+    expect(explicitResp).not.toContain('meal_context_matches');
   });
 });
