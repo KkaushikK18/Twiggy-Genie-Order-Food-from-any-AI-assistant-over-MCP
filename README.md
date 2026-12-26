@@ -428,7 +428,7 @@ With `--out-dir=<path>` the runners write reports outside the repository. Browse
 **Database:** Render PostgreSQL (free tier) expires **20 January 2027 at 12:25 IST**  
 **Weather data:** [Open-Meteo](https://open-meteo.com/) and [MET Norway](https://api.met.no/) (CC BY 4.0)
 
-**Built by:** [Kaushik Kumar](https://github.com/KkaushikK18) for the Anthropic Twiggy Genie hackathon  
+**Built by:** [Kaushik Kumar](https://github.com/KkaushikK18) for the India AI Open Hackathon  
 **Tech stack:** TypeScript · Node.js 22 · PostgreSQL 16 · React 19 · Vite · Drizzle ORM · Express · Zod · OpenAI · Gemini
 
 **Repository structure:**
