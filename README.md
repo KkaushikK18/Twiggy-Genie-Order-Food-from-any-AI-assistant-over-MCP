@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://twiggy-genie-f7qw.onrender.com"><img src="https://img.shields.io/badge/Live_Demo-open-cc1741" alt="Live demo"></a>
+  <a href="https://twiggy-genie-f7qw.onrender.com"><img src="https://img.shields.io/badge/🌐_Live_Demo-Open_App-cc1741?style=for-the-badge" alt="Live demo"></a>
   <a href="#connect-an-mcp-client"><img src="https://img.shields.io/badge/MCP_endpoint-%2Fmcp-6432c5" alt="MCP endpoint"></a>
   <a href="https://github.com/KkaushikK18/Twiggy-Genie-Order-Food-from-any-AI-assistant-over-MCP/actions/workflows/ci.yml"><img src="https://github.com/KkaushikK18/Twiggy-Genie-Order-Food-from-any-AI-assistant-over-MCP/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
   <img src="https://img.shields.io/badge/TypeScript-Node_22-3178c6" alt="TypeScript on Node 22">
@@ -41,7 +41,7 @@
 
 ## See it working
 
-> **Note:** The live demo at [twiggy-genie-f7qw.onrender.com](https://twiggy-genie-f7qw.onrender.com) runs on Render's free tier, which sleeps when idle. The first request may take ~60 seconds to wake up. Check [`/readyz`](https://twiggy-genie-f7qw.onrender.com/readyz) for `{"ok":true}` to confirm it's ready.
+**🌐 Live demo:** [twiggy-genie-f7qw.onrender.com](https://twiggy-genie-f7qw.onrender.com)
 
 <table>
   <tr>
@@ -69,9 +69,7 @@
 
 ## Try it in 30 seconds
 
-**🌐 Live app:** https://twiggy-genie-f7qw.onrender.com
-
-> ⏱️ **First-time visitors:** The free hosting tier sleeps when idle - first request takes ~60 seconds to wake up. [`/readyz`](https://twiggy-genie-f7qw.onrender.com/readyz) shows `{"ok":true}` when ready.
+**🌐 Live app:** [twiggy-genie-f7qw.onrender.com](https://twiggy-genie-f7qw.onrender.com)
 
 ### Quick MCP Test (Any Client)
 
