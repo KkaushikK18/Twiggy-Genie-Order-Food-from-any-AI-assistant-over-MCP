@@ -1,6 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CartView, Exchange } from '@twiggy/contracts';
-import { detectReplyLanguage, normalizeSearchInput, pickOffers, runAgent } from '../../apps/server/src/genie/agent.js';
+import {
+  claimsOrderCancelled,
+  claimsPreviewReady,
+  detectReplyLanguage,
+  ensureNumberedReply,
+  extractOrdinalIndex,
+  normalizeSearchInput,
+  pickOffers,
+  runAgent,
+} from '../../apps/server/src/genie/agent.js';
 import type { State } from '../../apps/server/src/genie/controller.js';
 import { Denied, type Tools } from '../../apps/server/src/genie/tools.js';
 
@@ -1364,5 +1373,765 @@ describe('Gemini conversational agent', () => {
       'D0291',
       'D1646',
     ]);
+  });
+
+  it('keeps reply text and dish cards aligned 1-to-1 with no unattributed duplicates, word-boundary or substring collisions', () => {
+    const mk = (id: string, rid: string, restaurant: string, name: string, price: number, rating: number, eta = 20) => ({
+      dish_id: id,
+      restaurant_id: rid,
+      restaurant,
+      name,
+      veg_type: 'veg' as const,
+      jain_friendly: false,
+      spice_level: 1,
+      allergens: ['dairy'],
+      price,
+      prep_minutes: 10,
+      eta_minutes: eta,
+      rating,
+      eligible: true,
+      blocked_reasons: [],
+      warnings: [],
+    });
+
+    // Exact reproduction of the "Rasmalai, Gulab Jamun, or Fruit Custard" bug:
+    // pool has two Rasmalai restaurants, inline prose mentions Rasmalai once without naming either restaurant.
+    const dessertPool = [
+      mk('D_RAS1', 'R1', 'Sweet House 6', 'Rasmalai', 124, 4.8, 19),
+      mk('D_RAS2', 'R2', 'Dessert Lab 12', 'Rasmalai', 130, 4.7, 21),
+      mk('D_GUL', 'R1', 'Sweet House 6', 'Gulab Jamun', 110, 4.6, 19),
+      mk('D_FRT', 'R3', 'Fresh Bowls 4', 'Fruit Custard', 140, 4.5, 22),
+    ];
+    const inlineReply = 'Try Rasmalai, Gulab Jamun, or Fruit Custard.';
+    const inlinePicked = pickOffers(dessertPool, inlineReply, new Set(), false);
+    expect(inlinePicked.map((d) => d.dish_id)).toEqual(['D_RAS1', 'D_GUL', 'D_FRT']);
+    // ensureNumberedReply appends an authoritative 1./2./3. block matching the card order.
+    const numberedFromInline = ensureNumberedReply(inlineReply, inlinePicked);
+    expect(numberedFromInline).toContain('1. **Rasmalai** — Sweet House 6 (₹124, 4.8★, 19 min)');
+    expect(numberedFromInline).toContain('2. **Gulab Jamun** — Sweet House 6 (₹110, 4.6★, 19 min)');
+    expect(numberedFromInline).toContain('3. **Fruit Custard** — Fresh Bowls 4 (₹140, 4.5★, 22 min)');
+
+    // When both Rasmalai restaurants ARE explicitly named on separate numbered lines, keep both in exact line order.
+    const numberedReply = [
+      'Here are three options:',
+      '1. **Rasmalai** — Sweet House 6 (₹124, 4.8★, 19 min)',
+      '2. **Gulab Jamun** — Sweet House 6 (₹110, 4.6★, 19 min)',
+      '3. **Rasmalai** — Dessert Lab 12 (₹130, 4.7★, 21 min)',
+    ].join('\n');
+    const numberedPicked = pickOffers(dessertPool, numberedReply, new Set(), false);
+    expect(numberedPicked.map((d) => d.dish_id)).toEqual(['D_RAS1', 'D_GUL', 'D_RAS2']);
+    expect(ensureNumberedReply(numberedReply, numberedPicked)).toBe(numberedReply);
+
+    // Unnumbered bullets that already match 1-to-1 are renumbered cleanly in place.
+    const bulletReply = [
+      'Top picks:',
+      '- **Rasmalai** — Sweet House 6',
+      '- **Gulab Jamun** — Sweet House 6',
+      '- **Fruit Custard** — Fresh Bowls 4',
+    ].join('\n');
+    expect(ensureNumberedReply(bulletReply, inlinePicked)).toBe(
+      [
+        'Top picks:',
+        '1. **Rasmalai** — Sweet House 6',
+        '2. **Gulab Jamun** — Sweet House 6',
+        '3. **Fruit Custard** — Fresh Bowls 4',
+      ].join('\n'),
+    );
+
+    // Single dish reply is left untouched.
+    expect(ensureNumberedReply('Only Rasmalai matches.', [dessertPool[0]])).toBe('Only Rasmalai matches.');
+
+    // Word boundary: "egg" never matches "veggie".
+    const boundaryPool = [
+      mk('D_EGG', 'R1', 'Spice Hub', 'Egg', 90, 4.5),
+      mk('D_VEG', 'R2', 'Green Bowl', 'Veggie Bowl', 180, 4.7),
+    ];
+    expect(pickOffers(boundaryPool, 'Try Veggie Bowl.', new Set(), false).map((d) => d.dish_id)).toEqual(['D_VEG']);
+
+    // Span containment: "Mysore Masala Dosa" does not also emit "Masala Dosa".
+    const dosaPool = [
+      mk('D_MY', 'R1', 'South Hub', 'Mysore Masala Dosa', 200, 4.8),
+      mk('D_MD', 'R2', 'Dosa Point', 'Masala Dosa', 150, 4.6),
+    ];
+    expect(
+      pickOffers(dosaPool, '1. **Mysore Masala Dosa** — South Hub (₹200)', new Set(), false).map((d) => d.dish_id),
+    ).toEqual(['D_MY']);
+
+    // Unmentioned fallback spreads distinct restaurants AND distinct base dish names before repeating.
+    const spreadPicked = pickOffers(
+      [
+        mk('D_RAS1', 'R1', 'Sweet House 6', 'Rasmalai', 124, 4.8),
+        mk('D_GUL1', 'R1', 'Sweet House 6', 'Gulab Jamun', 110, 4.6),
+        mk('D_RAS2', 'R2', 'Dessert Lab 12', 'Rasmalai', 130, 4.7),
+        mk('D_FRT3', 'R3', 'Fresh Bowls 4', 'Fruit Custard', 140, 4.5),
+      ],
+      'Here are a few popular desserts.',
+      new Set(),
+      false,
+    );
+    expect(spreadPicked.map((d) => d.dish_id)).toEqual(['D_RAS1', 'D_FRT3', 'D_GUL1']);
+  });
+
+  it('locks pure ordinal picks to the exact shown_options card index', async () => {
+    expect(extractOrdinalIndex('the second one')).toBe(2);
+    expect(extractOrdinalIndex('Add the second one')).toBe(2);
+    expect(extractOrdinalIndex('2nd one please')).toBe(2);
+    expect(extractOrdinalIndex('doosra wala')).toBe(2);
+    expect(extractOrdinalIndex('दूसरा')).toBe(2);
+    expect(extractOrdinalIndex('teesra')).toBe(3);
+    expect(extractOrdinalIndex('first')).toBe(1);
+    expect(extractOrdinalIndex('show me a second option')).toBeNull();
+    expect(extractOrdinalIndex('add 2 masala dosa')).toBeNull();
+
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.stubEnv('GENIE_MODE', 'live');
+    vi.stubEnv('GENIE_PROVIDER', 'gemini');
+    vi.stubEnv('GEMINI_API_KEY', 'test-only');
+
+    const mkOffer = (id: string, rid: string, restaurant: string, name: string, price: number) => ({
+      dish_id: id,
+      restaurant_id: rid,
+      restaurant,
+      name,
+      veg_type: 'veg' as const,
+      jain_friendly: false,
+      spice_level: 0,
+      allergens: ['dairy'],
+      price,
+      prep_minutes: 10,
+      eta_minutes: 20,
+      rating: 4.7,
+      eligible: true,
+      blocked_reasons: [],
+      warnings: [],
+    });
+    const shown = [
+      mkOffer('D_RAS1', 'R1', 'Sweet House 6', 'Rasmalai', 124),
+      mkOffer('D_GUL', 'R1', 'Sweet House 6', 'Gulab Jamun', 110),
+      mkOffer('D_FRT', 'R3', 'Fresh Bowls 4', 'Fruit Custard', 140),
+    ];
+
+    for (const wrongId of ['D_RAS1', 'D_RAS_OTHER']) {
+      const tools = makeTools({
+        add_to_cart: () => ({ cart: { ...emptyCart(), version: 2, item_count: 1, total: 110 } }),
+      });
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce(
+          jsonResp({
+            candidates: [
+              {
+                content: {
+                  role: 'model',
+                  parts: [{ functionCall: { name: 'add_to_cart', args: { dish_id: wrongId, quantity: 1 } } }],
+                },
+              },
+            ],
+          }),
+        )
+        .mockResolvedValueOnce(
+          jsonResp({
+            candidates: [{ content: { role: 'model', parts: [{ text: 'Added Gulab Jamun to your bag.' }] } }],
+          }),
+        );
+      vi.stubGlobal('fetch', fetchMock);
+
+      const state: State = {
+        history: [],
+        ids: [],
+        cartId: emptyCart().cart_id,
+        version: emptyCart().version,
+        offers: shown,
+      };
+      const res = await runAgent(
+        state,
+        { id: '00000000-0000-4000-8000-000000000082', revision: 1, text: 'Add the second one' },
+        emptyCart(),
+        { id: 't18', text: 'Add the second one', answer: '', tools: [] },
+        tools,
+        vi.fn(),
+        vi.fn(),
+        { diet: 'veg', allergens: [], budget: 500, city: 'Bengaluru' },
+        [],
+      );
+      expect(res.status).toBe('answered');
+      expect((tools.call as ReturnType<typeof vi.fn>).mock.calls[0][1]).toMatchObject({
+        dish_id: 'D_GUL',
+        quantity: 1,
+      });
+    }
+  });
+
+  it('blocks cart clear on "cancel it" and rewrites false order-cancelled claims', async () => {
+    for (const s of [
+      'Your order is cancelled.',
+      'Your order has been canceled.',
+      'Your order has now been cancelled.',
+      'Your order was successfully cancelled.',
+      "I've cancelled your order.",
+      'I have cancelled your order.',
+      'Done — order cancelled!',
+      "I've cancelled your order, nothing else was cancelled.",
+      'Aapka order cancel ho gaya hai.',
+      'Maine aapka order cancel kar diya.',
+      'आपका ऑर्डर कैंसिल हो गया।',
+    ]) {
+      expect(claimsOrderCancelled(s), s).toBe(true);
+    }
+    for (const s of [
+      'No order was cancelled.',
+      "I didn't cancel your order.",
+      'There is no active order to cancel. Nothing was cancelled.',
+      'Your order cannot be cancelled.',
+      'Your cart was cleared, not cancelled.',
+      'Aapka order cancel nahi hua.',
+      "Sorry, I couldn't cancel your order.",
+    ]) {
+      expect(claimsOrderCancelled(s), s).toBe(false);
+    }
+
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.stubEnv('GENIE_MODE', 'live');
+    vi.stubEnv('GENIE_PROVIDER', 'gemini');
+    vi.stubEnv('GEMINI_API_KEY', 'test-only');
+
+    const bag: CartView = {
+      ...emptyCart(),
+      version: 2,
+      item_count: 1,
+      subtotal: 240,
+      total: 240,
+      items: [
+        {
+          line_id: 'ln_1',
+          dish_id: 'D0001',
+          name: 'Masala Dosa',
+          quantity: 1,
+          unit_price: 240,
+          line_total: 240,
+          veg_type: 'veg',
+          jain_friendly: false,
+          spice_level: 2,
+          allergens: [],
+          prep_minutes: 15,
+        },
+      ],
+    };
+
+    // Case 1: "cancel it" with 1 item in cart and 0 orders -> clear blocked, false reply rewritten.
+    const tools1 = makeTools({});
+    const fetch1 = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResp({
+          candidates: [
+            {
+              content: {
+                role: 'model',
+                parts: [{ functionCall: { name: 'add_to_cart', args: { operation: 'clear' } } }],
+              },
+            },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResp({
+          candidates: [{ content: { role: 'model', parts: [{ text: 'Your order is cancelled.' }] } }],
+        }),
+      );
+    vi.stubGlobal('fetch', fetch1);
+    const r1 = await runAgent(
+      { history: [], ids: [], cartId: bag.cart_id, version: bag.version },
+      { id: '00000000-0000-4000-8000-000000000081', revision: 1, text: 'cancel it' },
+      bag,
+      { id: 't19', text: 'cancel it', answer: '', tools: [] },
+      tools1,
+      vi.fn(),
+      vi.fn(),
+      { diet: 'veg', allergens: [], budget: 500, city: 'Bengaluru' },
+      [],
+    );
+    expect(tools1.call).not.toHaveBeenCalled();
+    expect(String(fetch1.mock.calls[1][1].body)).toContain('CONFIRMATION_REQUIRED');
+    expect(r1.answer).toBe(
+      'There is no placed order to cancel. Your bag still has 1 item (₹240) — say "clear my cart" if you want to empty it.',
+    );
+
+    // Case 2: negated "don't clear my cart" also blocks operation="clear".
+    const tools2 = makeTools({});
+    const fetch2 = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResp({
+          candidates: [
+            {
+              content: {
+                role: 'model',
+                parts: [{ functionCall: { name: 'add_to_cart', args: { operation: 'clear' } } }],
+              },
+            },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResp({
+          candidates: [{ content: { role: 'model', parts: [{ text: 'Okay, kept your bag intact.' }] } }],
+        }),
+      );
+    vi.stubGlobal('fetch', fetch2);
+    await runAgent(
+      { history: [], ids: [], cartId: bag.cart_id, version: bag.version },
+      { id: '00000000-0000-4000-8000-000000000080', revision: 2, text: "don't clear my cart" },
+      bag,
+      { id: 't20', text: "don't clear my cart", answer: '', tools: [] },
+      tools2,
+      vi.fn(),
+      vi.fn(),
+      { diet: 'veg', allergens: [], budget: 500, city: 'Bengaluru' },
+      [],
+    );
+    expect(tools2.call).not.toHaveBeenCalled();
+
+    // Case 3: real cancel_order success leaves "Your order is cancelled." untouched.
+    const tools3 = makeTools({
+      cancel_order: () => ({ order_id: 'ord_live1', status: 'CANCELLED' }),
+    });
+    const fetch3 = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResp({
+          candidates: [
+            {
+              content: {
+                role: 'model',
+                parts: [{ functionCall: { name: 'cancel_order', args: { order_id: 'ord_live1' } } }],
+              },
+            },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResp({
+          candidates: [{ content: { role: 'model', parts: [{ text: 'Your order is cancelled.' }] } }],
+        }),
+      );
+    vi.stubGlobal('fetch', fetch3);
+    const r3 = await runAgent(
+      { history: [], ids: [] },
+      { id: '00000000-0000-4000-8000-000000000079', revision: 3, text: 'cancel my order' },
+      emptyCart(),
+      { id: 't21', text: 'cancel my order', answer: '', tools: [] },
+      tools3,
+      vi.fn(),
+      vi.fn(),
+      { diet: 'veg', allergens: [], budget: 500, city: 'Bengaluru' },
+      [],
+    );
+    expect(tools3.call).toHaveBeenCalledWith('cancel_order', { order_id: 'ord_live1' });
+    expect(r3.answer).toBe('Your order is cancelled.');
+  });
+
+  it('blocks adding an unseen dish on ordinal pick before options were shown', async () => {
+    expect(extractOrdinalIndex('पहला वाला')).toBe(1);
+    expect(extractOrdinalIndex('पहला वाला ऐड करो')).toBe(1);
+    expect(extractOrdinalIndex('दूसरी वाली')).toBe(2);
+
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.stubEnv('GENIE_MODE', 'live');
+    vi.stubEnv('GENIE_PROVIDER', 'gemini');
+    vi.stubEnv('GEMINI_API_KEY', 'test-only');
+
+    const rasmalai = {
+      dish_id: 'D_RAS1',
+      restaurant_id: 'R1',
+      name: 'Rasmalai',
+      veg_type: 'veg',
+      jain_friendly: false,
+      spice_level: 0,
+      allergens: ['dairy'],
+      price: 124,
+      prep_minutes: 10,
+      eta_minutes: 19,
+      rating: 4.8,
+      eligible: true,
+      blocked_reasons: [],
+      warnings: [],
+    };
+    const tools = makeTools({
+      search_restaurants: () => ({
+        results: [
+          {
+            restaurant_id: 'R1',
+            name: 'Sweet House 6',
+            city: 'Bengaluru',
+            cuisine: 'Desserts',
+            rating: 4.8,
+            price_band: 2,
+            open_now: true,
+            accepting_orders: true,
+            open_hours: '10:00-23:00',
+            distance_km: 2,
+            travel_minutes: 9,
+            about: null,
+            about_withheld: false,
+            matching_dishes: [rasmalai],
+            matching_dish_count: 1,
+          },
+        ],
+        total_restaurants: 1,
+        next_cursor: null,
+        applied_policy: {
+          diet: 'veg',
+          allowed_veg_types: ['veg'],
+          jain_required: false,
+          excluded_allergens: [],
+          unverified_allergens: [],
+          budget_limit: 500,
+        },
+        notes: [],
+      }),
+      add_to_cart: () => {
+        throw new Error('add_to_cart must be blocked before options are shown!');
+      },
+    });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResp({
+          candidates: [
+            {
+              content: {
+                role: 'model',
+                parts: [{ functionCall: { name: 'search_restaurants', args: { cuisine: 'Desserts' } } }],
+              },
+            },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResp({
+          candidates: [
+            {
+              content: {
+                role: 'model',
+                parts: [{ functionCall: { name: 'add_to_cart', args: { dish_id: 'D_RAS1', quantity: 1 } } }],
+              },
+            },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResp({
+          candidates: [
+            {
+              content: {
+                role: 'model',
+                parts: [{ text: 'Here are the dessert options first: 1. **Rasmalai** — Sweet House 6 (₹124, 4.8★, 19 min).' }],
+              },
+            },
+          ],
+        }),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const state: State = { history: [], ids: [] }; // No prior options shown yet.
+    const exchange: Exchange = { id: 't22', text: 'Add the first one', answer: '', tools: [] };
+    const res = await runAgent(
+      state,
+      { id: '00000000-0000-4000-8000-000000000078', revision: 1, text: 'Add the first one' },
+      emptyCart(),
+      exchange,
+      tools,
+      vi.fn(),
+      vi.fn(),
+      { diet: 'veg', allergens: [], budget: 500, city: 'Bengaluru' },
+      [],
+    );
+    expect(res.status).toBe('answered');
+    expect(tools.call).toHaveBeenCalledTimes(1);
+    expect(tools.call).toHaveBeenCalledWith('search_restaurants', { cuisine: 'Desserts' });
+    expect(String(fetchMock.mock.calls[2][1].body)).toContain('OPTIONS_NOT_SHOWN');
+    expect(exchange.options?.map((d) => d.dish_id)).toEqual(['D_RAS1']);
+  });
+
+  it('auto-creates preview when reply claims ready for review, and rewrites honestly when bag cannot preview', async () => {
+    for (const s of [
+      'Your cart is ready for review.',
+      'Your cart is ready for checkout!',
+      'Everything is ready to check out.',
+      'All set for checkout.',
+      'Everything is ready to review — reply "yes" to confirm.',
+      'Your review card is shown below.',
+      'Reply yes to place your order.',
+      'Aapka order checkout ke liye ready hai.',
+    ]) {
+      expect(claimsPreviewReady(s), s).toBe(true);
+    }
+    for (const s of [
+      'Your cart is not ready for review yet.',
+      'Not ready for checkout yet.',
+      "I can't check out until you add a dish.",
+      'There is no preview card yet. Ask for a preview first.',
+      'Unable to create a preview right now.',
+    ]) {
+      expect(claimsPreviewReady(s), s).toBe(false);
+    }
+
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.stubEnv('GENIE_MODE', 'live');
+    vi.stubEnv('GENIE_PROVIDER', 'gemini');
+    vi.stubEnv('GEMINI_API_KEY', 'test-only');
+
+    const bag: CartView = {
+      ...emptyCart(),
+      version: 2,
+      item_count: 1,
+      subtotal: 240,
+      total: 240,
+      items: [
+        {
+          line_id: 'ln_1',
+          dish_id: 'D0001',
+          name: 'Masala Dosa',
+          quantity: 1,
+          unit_price: 240,
+          line_total: 240,
+          veg_type: 'veg',
+          jain_friendly: false,
+          spice_level: 2,
+          allergens: [],
+          prep_minutes: 15,
+        },
+      ],
+    };
+
+    // Case 1: non-empty eligible bag -> auto-calls preview_order and saves confirmation_id server-side.
+    const save1 = vi.fn();
+    const emit1 = vi.fn();
+    const tools1 = makeTools({
+      preview_order: () => ({
+        confirmation_id: 'cnf_auto_preview',
+        next_action: 'wait_for_user',
+        cart_version: 2,
+        restaurant: { restaurant_id: 'R001', name: 'Test Kitchen', city: 'Bengaluru' },
+        items: [],
+        subtotal: 240,
+        delivery_fee: 0,
+        taxes: 0,
+        total: 240,
+        currency: 'INR',
+        delivery_address: 'City centre',
+        eta_minutes: 25,
+        requires_extra_confirmation: false,
+        extra_confirmation_reasons: [],
+        warnings: [],
+        expires_at: '2026-12-26T20:00:00.000Z',
+      }),
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce(
+        jsonResp({
+          candidates: [
+            { content: { role: 'model', parts: [{ text: 'Your order is ready for review. Reply yes to confirm.' }] } },
+          ],
+        }),
+      ),
+    );
+    const state1: State = { history: [], ids: [], cartId: bag.cart_id, version: bag.version };
+    const r1 = await runAgent(
+      state1,
+      { id: '00000000-0000-4000-8000-000000000077', revision: 4, text: 'review my order' },
+      bag,
+      { id: 't23', text: 'review my order', answer: '', tools: [] },
+      tools1,
+      emit1,
+      save1,
+      { diet: 'veg', allergens: [], budget: 500, city: 'Bengaluru' },
+      [],
+    );
+    expect(tools1.call).toHaveBeenCalledWith('preview_order', { expected_version: 2 });
+    expect(save1).toHaveBeenCalledWith(expect.objectContaining({ id: 'cnf_auto_preview', revision: 5 }));
+    expect(emit1).toHaveBeenCalledWith('preview.ready', expect.objectContaining({ total: 240 }));
+    expect(state1.review?.total).toBe(240);
+    expect(r1.answer).toContain('ready for review');
+
+    // Case 2: empty bag -> never asks for "yes", rewrites honestly.
+    const tools2 = makeTools({});
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce(
+        jsonResp({
+          candidates: [
+            { content: { role: 'model', parts: [{ text: 'Your order is ready for review. Reply yes to confirm.' }] } },
+          ],
+        }),
+      ),
+    );
+    const r2 = await runAgent(
+      { history: [], ids: [] },
+      { id: '00000000-0000-4000-8000-000000000076', revision: 0, text: 'review' },
+      emptyCart(),
+      { id: 't24', text: 'review', answer: '', tools: [] },
+      tools2,
+      vi.fn(),
+      vi.fn(),
+      { diet: 'veg', allergens: [], budget: 500, city: 'Bengaluru' },
+      [],
+    );
+    expect(tools2.call).not.toHaveBeenCalled();
+    expect(r2.answer).toBe('No review card is ready yet: Your bag is empty.');
+
+    // Case 3: explicit "place the order" with non-empty eligible bag auto-creates preview
+    // even if the model reply omits "ready for checkout" / "ready for review".
+    const save3 = vi.fn();
+    const emit3 = vi.fn();
+    const tools3 = makeTools({
+      preview_order: () => ({
+        confirmation_id: 'cnf_place_preview',
+        next_action: 'wait_for_user',
+        cart_version: 2,
+        restaurant: { restaurant_id: 'R001', name: 'Test Kitchen', city: 'Bengaluru' },
+        items: [],
+        subtotal: 240,
+        delivery_fee: 0,
+        taxes: 0,
+        total: 240,
+        currency: 'INR',
+        delivery_address: 'City centre',
+        eta_minutes: 25,
+        requires_extra_confirmation: false,
+        extra_confirmation_reasons: [],
+        warnings: [],
+        expires_at: '2026-12-26T20:00:00.000Z',
+      }),
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce(
+        jsonResp({
+          candidates: [
+            { content: { role: 'model', parts: [{ text: 'Your Masala Dosa is ₹240.' }] } },
+          ],
+        }),
+      ),
+    );
+    const state3: State = { history: [], ids: [], cartId: bag.cart_id, version: bag.version };
+    const r3 = await runAgent(
+      state3,
+      { id: '00000000-0000-4000-8000-000000000074', revision: 5, text: 'place the order' },
+      bag,
+      { id: 't26', text: 'place the order', answer: '', tools: [] },
+      tools3,
+      emit3,
+      save3,
+      { diet: 'veg', allergens: [], budget: 500, city: 'Bengaluru' },
+      [],
+    );
+    expect(tools3.call).toHaveBeenCalledWith('preview_order', { expected_version: 2 });
+    expect(save3).toHaveBeenCalledWith(expect.objectContaining({ id: 'cnf_place_preview', revision: 6 }));
+    expect(emit3).toHaveBeenCalledWith('preview.ready', expect.objectContaining({ total: 240 }));
+    expect(r3.answer).toContain('Please review the card below and reply "yes"');
+
+    // Case 4: negated "don't place the order" and new dish order "I'm ready to order chicken biryani" do NOT auto-preview.
+    for (const text of ["don't place the order", "I'm ready to order chicken biryani"]) {
+      const t = makeTools({});
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValueOnce(
+          jsonResp({ candidates: [{ content: { role: 'model', parts: [{ text: 'Okay, noted.' }] } }] }),
+        ),
+      );
+      await runAgent(
+        { history: [], ids: [], cartId: bag.cart_id, version: bag.version },
+        { id: '00000000-0000-4000-8000-000000000073', revision: 6, text },
+        bag,
+        { id: 't27', text, answer: '', tools: [] },
+        t,
+        vi.fn(),
+        vi.fn(),
+        { diet: 'veg', allergens: [], budget: 500, city: 'Bengaluru' },
+        [],
+      );
+      expect(t.call, text).not.toHaveBeenCalled();
+    }
+  });
+
+  it('caps numbered lines to one dish each and masks restaurant names to prevent phantom cards', async () => {
+    const mk = (id: string, rid: string, restaurant: string, name: string, price: number, rating: number) => ({
+      dish_id: id,
+      restaurant_id: rid,
+      restaurant,
+      name,
+      veg_type: 'veg' as const,
+      jain_friendly: false,
+      spice_level: 1,
+      allergens: [],
+      price,
+      prep_minutes: 10,
+      eta_minutes: 20,
+      rating,
+      eligible: true,
+      blocked_reasons: [],
+      warnings: [],
+    });
+    const pool = [
+      mk('D1', 'R1', 'Biryani Express 12', 'Chicken Roll', 180, 4.7),
+      mk('D2', 'R2', 'Rice Bowl 5', 'Biryani', 250, 4.5),
+      mk('D3', 'R3', 'Sweet House 6', 'Rasmalai', 120, 4.8),
+      mk('D4', 'R3', 'Sweet House 6', 'Gulab Jamun', 110, 4.6),
+      mk('D5', 'R4', 'Dosa Point 8', 'Idli Sambar', 130, 4.7),
+      mk('D6', 'R4', 'Dosa Point 8', 'Vada', 90, 4.4),
+      mk('D7', 'R5', 'Cafe 9', 'Lassi', 80, 4.5),
+    ];
+    const fiveLineReply = [
+      'Here are 5 options:',
+      '1. **Chicken Roll** — Biryani Express 12 (₹180)',
+      '2. **Rasmalai** — Sweet House 6 (₹120; sweeter than Gulab Jamun)',
+      '3. **Idli Sambar** — Dosa Point 8 (₹130)',
+      '4. **Vada** — Dosa Point 8 (₹90)',
+      '5. **Lassi** — Cafe 9 (₹80)',
+    ].join('\n');
+    const picked = pickOffers(pool, fiveLineReply, new Set(), false);
+    expect(picked.map((d) => d.dish_id)).toEqual(['D1', 'D3', 'D5', 'D6', 'D7']);
+
+    // Inline prose referencing "Biryani Express 12" must not emit a phantom "Biryani" card.
+    expect(
+      pickOffers(pool, 'Try Chicken Roll from Biryani Express 12.', new Set(), false).map((d) => d.dish_id),
+    ).toEqual(['D1']);
+
+    // System prompt includes off-topic refusal and exact-dish search guidance.
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.stubEnv('GENIE_MODE', 'live');
+    vi.stubEnv('GENIE_PROVIDER', 'gemini');
+    vi.stubEnv('GEMINI_API_KEY', 'test-only');
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      jsonResp({
+        candidates: [
+          {
+            content: {
+              role: 'model',
+              parts: [{ text: 'I can only help with food orders on Twiggy — what are you craving today?' }],
+            },
+          },
+        ],
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    await runAgent(
+      { history: [], ids: [] },
+      { id: '00000000-0000-4000-8000-000000000075', revision: 0, text: 'capital of France?' },
+      emptyCart(),
+      { id: 't25', text: 'capital of France?', answer: '', tools: [] },
+      makeTools({}),
+      vi.fn(),
+      vi.fn(),
+      { diet: 'veg', allergens: [], budget: 500, city: 'Bengaluru' },
+      [],
+    );
+    const sys = String(JSON.parse(String(fetchMock.mock.calls[0][1].body)).systemInstruction.parts[0].text);
+    expect(sys).toContain('do NOT answer the off-topic question');
+    expect(sys).toContain('ALWAYS call search_restaurants with query set to that exact dish name');
+    expect(sys).toContain('shown_options is empty');
   });
 });

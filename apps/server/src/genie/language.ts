@@ -99,7 +99,7 @@ export function normalized(s: string) {
     .replace(/\s+/g, ' ');
 }
 export const positive =
-  /^(?:yes(?:,? (?:yes|please|confirm|place it|do it|go ahead))?|confirm(?: (?:order|it))?|place it|go ahead|(?:haa|haan|han)(?:,? (?:haa|haan|han))?(?: ji)?(?:,? (?:(?:confirm|place|order) )?kar ?do)?|ha(?:,? ha)?(?: ji)?,? (?:(?:confirm|place|order) )?kar ?do|ha ji|hanji|(?:हाँ|हां)(?:,? (?:हाँ|हां))?(?: जी)?(?:,? (?:(?:कन्फर्म|ऑर्डर|प्लेस) )?कर ?दो)?)$/;
+  /^(?:yes(?:,? (?:yes|please|confirm|place it|do it|go ahead))?|confirm(?: it)?|place it|go ahead|(?:haa|haan|han)(?:,? (?:haa|haan|han))?(?: ji)?(?:,? (?:(?:confirm|place|order) )?kar ?do)?|ha(?:,? ha)?(?: ji)?,? (?:(?:confirm|place|order) )?kar ?do|ha ji|hanji|(?:हाँ|हां)(?:,? (?:हाँ|हां))?(?: जी)?(?:,? (?:(?:कन्फर्म|ऑर्डर|प्लेस) )?कर ?दो)?)$/;
 export async function interpret(text: string, context: object, emit: Emit, skipModel = false): Promise<Intent> {
   const t = normalized(text).replace(
     /\b(moongfali|moongphali|peanuts?|dairy|egg|soy|gluten|nuts?) (?:bilkul )?nahin?\b/g,
@@ -136,11 +136,12 @@ export async function interpret(text: string, context: object, emit: Emit, skipM
     return { action: 'reject' };
   if (/^(no|nope|not yet|no thanks|stop|nahi|nahi abhi mat karo|never mind|cancel|don't|do not)$/.test(t))
     return { action: 'reject' };
-  if (/^(checkout|check out|preview|preview order|review cart|show cart|place order)$/.test(t))
+  if (/^(checkout|check out|preview(?: my| the)?(?: order)?|review(?: my| the)? cart|show(?: my| the)? cart|place(?: my| the)? order)$/.test(t))
     return { action: 'preview' };
   if (/^(clear|empty)( my| the)? cart$/.test(t)) return { action: 'clear' };
   if (/^(track|cancel)( my| the| last)?( order)?( ord_[a-z0-9]+)?$/.test(t) || t === 'where is my order')
     return { action: t.startsWith('cancel') ? 'cancel' : 'track' };
+  if (/^cancel (?:it|that|this)$/.test(t)) return { action: 'cancel' };
   if (
     /\b(don't|do not|dont|never|not yet|ignore|instead of ordering|mat karo|nahi kar|no thanks)\b|^(yes|haan|confirm|no)[, ]+(but|and|except|not|wait)/.test(
       t,

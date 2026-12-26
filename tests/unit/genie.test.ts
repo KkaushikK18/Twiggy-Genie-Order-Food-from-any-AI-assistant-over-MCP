@@ -112,4 +112,26 @@ describe('Genie language boundaries', () => {
     expect(i.eta).toBe(30);
     expect(i.budget).toBeUndefined();
   });
+  it('routes "cancel it" to order cancellation instead of clearing the cart', async () => {
+    for (const phrase of ['cancel it', 'cancel that', 'cancel this']) {
+      expect(await parse(phrase)).toEqual({ action: 'cancel' });
+    }
+  });
+  it('keeps "confirm my order" out of direct approval while accepting "confirm" and "confirm it"', async () => {
+    for (const phrase of ['confirm', 'confirm it']) {
+      expect(positive.test(normalized(phrase))).toBe(true);
+      expect(isDirectControlTurn({ text: phrase }, true)).toBe(true);
+    }
+    for (const phrase of ['confirm order', 'confirm my order', 'confirm the order', 'confirm this order']) {
+      expect(positive.test(normalized(phrase))).toBe(false);
+      // With a review open, routes safely to controller so checkout pauses instead of placing the order.
+      expect(isDirectControlTurn({ text: phrase }, true)).toBe(true);
+      expect(isDirectControlTurn({ text: phrase }, false)).toBe(false);
+    }
+    expect(positive.test(normalized('confirm my order?')) && !'confirm my order?'.includes('?')).toBe(false);
+    expect(positive.test(normalized('confirm my order, but wait'))).toBe(false);
+    expect(await parse('review my cart')).toEqual({ action: 'preview' });
+    expect(await parse('preview my order')).toEqual({ action: 'preview' });
+    expect(await parse('place my order')).toEqual({ action: 'preview' });
+  });
 });

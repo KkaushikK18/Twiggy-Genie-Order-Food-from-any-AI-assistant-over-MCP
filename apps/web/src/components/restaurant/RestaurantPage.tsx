@@ -62,6 +62,10 @@ export function RestaurantPage({ id }: { id: string }) {
     if (sort === 'mild') result.sort((a, b) => a.spice_level - b.spice_level);
     return result;
   }, [menu, text, vegOnly, eligibleOnly, matches, matchOnly, sort]);
+  const uniqueBaseCount = useMemo(
+    () => new Set((menu?.dishes ?? []).map((d) => baseDishName(d.name))).size,
+    [menu],
+  );
   const resetMenu = () => {
     setText('');
     setVegOnly(false);
@@ -81,10 +85,6 @@ export function RestaurantPage({ id }: { id: string }) {
   const etas = dishes.filter((d) => d.eligible && d.eta_minutes !== null).map((d) => d.eta_minutes!);
   const conflict = r ? coverConflicts(r.restaurant_id, user.profile.diet) : false;
   const firstEligible = dishes.find((d) => d.eligible)?.dish_id ?? null;
-  const uniqueBaseCount = useMemo(
-    () => new Set((menu?.dishes ?? []).map((d) => baseDishName(d.name))).size,
-    [menu],
-  );
   const blockedByProfile = menu ? Math.max(0, menu.total_dishes - menu.eligible_dishes) : 0;
   const profileSummary = [
     DIETS[user.profile.diet] ?? user.profile.diet,

@@ -314,10 +314,15 @@ export function Conversation({ compact = false }: { compact?: boolean }) {
                     </div>
                   )}
                   {e.options && e.options.length > 0 && (
-                    <div className="offer-list">
+                    <ol className="offer-list" aria-label="Suggested dishes">
                       {e.options.map((d, k) => (
-                        <div className="offer" key={d.dish_id}>
+                        <li className="offer" key={d.dish_id}>
                           <span className="offer-photo">
+                            {e.options!.length > 1 && (
+                              <span className="offer-index" aria-hidden="true">
+                                {k + 1}
+                              </span>
+                            )}
                             <DishPhoto dishId={d.dish_id} name={d.name} decorative />
                           </span>
                           <div className="offer-copy">
@@ -350,9 +355,9 @@ export function Conversation({ compact = false }: { compact?: boolean }) {
                               <Plus size={15} /> Add
                             </button>
                           )}
-                        </div>
+                        </li>
                       ))}
-                    </div>
+                    </ol>
                   )}
                   {last && e.actions?.includes('ALLOW_OVER_BUDGET') && (
                     <button className="genie-chip" disabled={genieBusy} onClick={() => void send('allow over budget')}>

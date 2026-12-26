@@ -16,6 +16,7 @@ import { OrdersPage, OrderTracker } from './components/orders/Orders.js';
 import { ConnectPage } from './components/connect/ConnectPage.js';
 import { AuthDialog, ProfilePanel } from './components/account/Account.js';
 import { ConfirmDialog, Toasts } from './components/shared/Feedback.js';
+import { ErrorBoundary } from './components/shared/ErrorBoundary.js';
 import { MASCOT } from './services/images.js';
 
 function Overlays() {
@@ -82,21 +83,23 @@ function Shell() {
         </div>
       )}
       <div id="main-content">
-        {needsUser && user === null ? (
-          <SignInGate />
-        ) : route.name === 'restaurant' ? (
-          <RestaurantPage key={JSON.stringify([route.id,user])} id={route.id} />
-        ) : route.name === 'genie' ? (
-          <GenieWorkspace />
-        ) : route.name === 'orders' ? (
-          user && <OrdersPage />
-        ) : route.name === 'order' ? (
-          user && <OrderTracker key={route.id} id={route.id} />
-        ) : route.name === 'connect' ? (
-          user && <ConnectPage />
-        ) : (
-          <HomePage />
-        )}
+        <ErrorBoundary resetKey={`${route.name}:${route.name === 'restaurant' || route.name === 'order' ? route.id : ''}`}>
+          {needsUser && user === null ? (
+            <SignInGate />
+          ) : route.name === 'restaurant' ? (
+            <RestaurantPage key={JSON.stringify([route.id,user])} id={route.id} />
+          ) : route.name === 'genie' ? (
+            <GenieWorkspace />
+          ) : route.name === 'orders' ? (
+            user && <OrdersPage />
+          ) : route.name === 'order' ? (
+            user && <OrderTracker key={route.id} id={route.id} />
+          ) : route.name === 'connect' ? (
+            user && <ConnectPage />
+          ) : (
+            <HomePage />
+          )}
+        </ErrorBoundary>
       </div>
       {route.name !== 'genie' && <Footer />}
       {mobileNav && <MobileNav route={route.name} />}
@@ -109,10 +112,12 @@ function Shell() {
 
 export function App() {
   return (
-    <AppProvider>
-      <DiscoveryProvider>
-        <Shell />
-      </DiscoveryProvider>
-    </AppProvider>
+    <ErrorBoundary>
+      <AppProvider>
+        <DiscoveryProvider>
+          <Shell />
+        </DiscoveryProvider>
+      </AppProvider>
+    </ErrorBoundary>
   );
 }

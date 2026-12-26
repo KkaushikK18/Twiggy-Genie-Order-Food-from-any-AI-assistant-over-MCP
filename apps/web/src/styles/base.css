@@ -51,7 +51,7 @@ a { color: inherit; text-decoration: none; }
 .search-box > svg { color: var(--muted); flex: 0 0 auto; }
 .search-box input { border: 0; outline: 0; min-width: 0; flex: 1; background: transparent; color: var(--ink); font-size: 13px; }
 .search-box input::placeholder { color: #88877f; }
-.search-mic { display: grid; place-items: center; border: 0; background: transparent; color: var(--muted); padding: 3px; }
+.search-mic { display: grid; place-items: center; border: 0; background: transparent; color: var(--muted); min-width: 36px; min-height: 36px; padding: 0; border-radius: 9px; }
 kbd { color: #77766f; border: 1px solid var(--border); border-radius: 5px; background: var(--ivory); padding: 2px 5px; font-size: 10px; white-space: nowrap; }
 .nav-actions { display: flex; align-items: center; gap: 10px; margin-left: auto; white-space: nowrap; }
 .nav-actions button { gap: 7px; border-radius: 10px; padding: 9px 10px; font-size: 12px; font-weight: 600; transition: background .18s, transform .18s; }
@@ -239,7 +239,8 @@ h1 span { letter-spacing: -1.8px; }
   .location-button { min-width: 0; margin-left: auto; padding: 5px 2px; }
   .location-button span { display: none; }
   .location-button > svg:last-child { display: none; }
-  .search-box { order: 3; flex-basis: 100%; height: 40px; }
+  .search-box { order: 3; flex-basis: 100%; height: 44px; padding-right: 2px; }
+  .search-mic { min-width: 44px; min-height: 44px; }
   .search-box kbd { display: none; }
   .nav-actions { margin-left: 0; }
   .nav-actions .ask-genie span:last-child, .nav-actions .group-nav, .profile-button { display: none !important; }
@@ -262,6 +263,7 @@ h1 span { letter-spacing: -1.8px; }
   .dish-photo { height: 128px; }
   .dish-info { padding: 10px; }
   .dish-title-row h3 { font-size: 13px; }
+  .dish-title-row h3 .text-link { display: inline-flex; align-items: center; min-height: 44px; }
   .dish-title-row p, .dish-meta { font-size: 10px; }
   .dish-meta { gap: 8px; }
   .dish-bottom { align-items: flex-start; flex-direction: column; gap: 6px; }
@@ -285,7 +287,8 @@ h1 span { letter-spacing: -1.8px; }
   .collection-row { grid-template-columns: 1fr; gap: 11px; }
   .collection-card { height: 154px; }
   .footer-inner { align-items: flex-start; flex-direction: column; padding-block: 22px; gap: 17px; }
-  .footer nav { flex-wrap: wrap; gap: 12px 20px; }
+  .footer nav { flex-wrap: wrap; gap: 0 16px; }
+  .footer nav a, .footer nav button { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 4px; }
   .voice-genie { width: 214px; height: 214px; right: 0; top: 15px; }
   .voice-note { right: 215px; bottom: 25px; font-size: 12px; }
 }

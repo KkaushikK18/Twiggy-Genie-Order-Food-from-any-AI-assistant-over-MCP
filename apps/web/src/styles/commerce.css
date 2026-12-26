@@ -570,6 +570,11 @@
     padding: 12px;
     gap: 10px;
   }
+  .menu-name .text-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
   .menu-photo {
     flex-basis: 108px;
   }
