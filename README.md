@@ -17,9 +17,23 @@
   <img src="https://img.shields.io/badge/MCP-Streamable_HTTP-251632" alt="MCP over Streamable HTTP">
 </p>
 
-<!-- DEMO VIDEO: record a 60-90 s clip, then replace this comment with:
-<p align="center"><a href="YOUR_VIDEO_URL"><img src="https://img.shields.io/badge/Demo_video-90s-ff0000" alt="Watch the 90 second demo"></a></p>
--->
+---
+
+<p align="center">
+  <a href="https://youtu.be/rjgTwEPOmgo">
+    <img src="https://img.youtube.com/vi/rjgTwEPOmgo/maxresdefault.jpg" alt="Watch Demo Video" style="max-width: 800px; width: 100%; border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://youtu.be/rjgTwEPOmgo">
+    <img src="https://img.shields.io/badge/▶️_Watch_Demo-YouTube-red?style=for-the-badge&logo=youtube" alt="Watch on YouTube">
+  </a>
+  <br>
+  <em>5-minute project walkthrough covering architecture, security, and live demo</em>
+</p>
+
+---
 
 <p align="center">
   <b>33/40 intent eval (94.3% of feasible)</b> · <b>0 violations</b> · <b>15/15 judge MCP</b> · <b>91/91 regressions</b> · <b>163/163 tests</b>
