@@ -128,6 +128,13 @@ export async function respond(
   if (t === 'show alternatives' && !alternative) return 'Please repeat your search to see current options.';
   if (/^(?:ruk ja|ruk jao|abhi nahi|haan lekin|haan par|wait|hold on)\b/.test(t))
     return 'I paused checkout. Nothing was ordered.';
+  // Block ambiguous confirmation phrases like "confirm my order" / "confirm the order"
+  // even when a review exists - require explicit "yes" or "confirm it" instead
+  if (/^confirm (?:(?:my|the|this) )?order$/.test(t) && !input.text.includes('?')) {
+    return review
+      ? 'Please review the preview card above and reply "yes" or "confirm it" to place your order.'
+      : 'Ask for a preview first, then reply "yes" or "confirm it" to place your order.';
+  }
   if (assent && !alternative) {
     if (!review || !secret || secret.revision !== input.revision || changed)
       return 'There’s no current approval to accept. Ask for a preview first.';
