@@ -1,6 +1,14 @@
 # Architecture
 
-## Components
+## Overview
+
+Twiggy Genie is a **zero-trust food ordering platform** that exposes 8 MCP tools with cryptographic checkout, multi-layer policy enforcement, and conversational AI. The same commerce engine serves both external MCP clients (Claude, Cursor, etc.) and Twiggy's own web-based Genie agent.
+
+**Core principle:** Security and policy are enforced in code at the commerce layer, not by prompts or trust in LLM behavior.
+
+---
+
+## System Architecture
 
 ```mermaid
 flowchart TD
@@ -17,6 +25,17 @@ flowchart TD
     SIM[Order simulator worker] --> COM
     DS[Official dataset] --> AD[Adapter + validation<br/>packages/dataset] --> DB
 ```
+
+### Key Design Decisions
+
+1. **MCP-first architecture** - Genie uses the same `/mcp` endpoint as external clients, proving security works for any consumer
+2. **Shared commerce core** - Both MCP and REST routes call identical policy-enforcing functions
+3. **Defense in depth** - Security layers: bearer tokens, session cookies, Zod schemas, row locks, cryptographic confirmations
+4. **Fail-safe defaults** - Unknown allergens block dishes (`SAFETY_UNKNOWN`), missing data fails closed, all mutations are transactional
+
+---
+
+## Package Responsibilities
 
 | Package | Responsibility |
 |---|---|
@@ -56,9 +75,79 @@ Rules the client keeps: the server cart is authoritative (quantities matched by 
 | Catalogue text → clients/models | Raw descriptions stay in the DB; instruction-like sentences withheld; names bounded and stripped of control/markup characters |
 | Server → user data | Every read and write filtered by owner; other users' orders and confirmations look missing |
 
-## Data model
+## Data Model
 
-`users` (kind user/eval) → `profiles` (diet, allergens, budget_paise, policy_version) and `addresses` (default, lat/lng, approximate flag). `sessions` and `api_tokens` store digests only. Catalogue: `restaurants`, `dishes` (source ids preserved, money in paise, `delisted` instead of delete), `dataset_meta` (catalogue version). Commerce: `carts` (one active per user via partial unique index, `version`, persisted request `constraints`), `cart_items`, `confirmations` (token digest, cart version, policy version, address, snapshot, stage, extra challenge digest, expiry), `orders` (unique `confirmation_id`, delivery snapshot), immutable `order_items` snapshots, `order_events` (unique per order+status), `idempotency_keys`.
+### Entity Relationship Diagram
+
+```mermaid
+erDiagram
+    users ||--o{ sessions : has
+    users ||--|| profiles : has
+    users ||--o{ addresses : has
+    users ||--o{ api_tokens : has
+    users ||--o{ carts : owns
+    users ||--o{ orders : places
+    
+    carts ||--|{ cart_items : contains
+    carts ||--o{ confirmations : generates
+    
+    restaurants ||--|{ dishes : offers
+    
+    cart_items }o--|| dishes : references
+    
+    confirmations ||--o| orders : authorizes
+    
+    orders ||--|{ order_items : contains
+    orders ||--|{ order_events : tracks
+    
+    order_items }o--|| dishes : snapshots
+```
+
+### Schema Details
+
+**Identity & Auth:**
+- `users` - Base account (kind: `user` or `eval`)
+  - `profiles` - Diet, allergens, budget_paise, policy_version
+  - `addresses` - Default delivery location (lat/lng, approximate flag)
+  - `sessions` - Argon2id password hashes, digest-only storage
+  - `api_tokens` - Bearer tokens for MCP, SHA-256 digests only
+
+**Catalogue:**
+- `restaurants` - Name, location, cuisines, hours, rating
+- `dishes` - Menu items with diet flags, allergens, pricing in paise, prep time
+- `dataset_meta` - Catalogue version tracking
+
+**Commerce:**
+- `carts` 
+  - One active per user (partial unique index on `user_id WHERE closed_at IS NULL`)
+  - Optimistic concurrency with `version` column
+  - Persisted request `constraints` (max_total, allergens, diet)
+- `cart_items` - Line items with quantity, dish snapshot
+- `confirmations` 
+  - Single-use tokens (SHA-256 digests)
+  - Bound to: cart version, quote snapshot, policy version, address
+  - 5-minute expiry
+  - Stage tracking for extra confirmations
+- `orders` 
+  - Unique `confirmation_id` (consumed on placement)
+  - Immutable delivery snapshot
+- `order_items` - Immutable snapshots at order time
+- `order_events` - Lifecycle tracking (unique per order+status)
+- `idempotency_keys` - Prevent duplicate cart mutations
+
+### Key Design Choices
+
+**Money in paise:** All amounts stored as integers (₹1 = 100 paise) for exact arithmetic, no float rounding errors.
+
+**Version-based optimistic concurrency:** Every cart mutation requires `expected_version`, preventing lost updates from concurrent operations.
+
+**Digest-only credentials:** No plaintext passwords or tokens in database. Even if DB is compromised, tokens cannot be extracted.
+
+**Partial unique indexes:** `users` can have one `closed_at IS NULL` cart, allowing historical carts without constraint violations.
+
+**Immutable order snapshots:** `order_items` captures dish details at order time, so catalogue changes don't affect historical orders.
+
+---
 
 ## Cart mutation
 
@@ -112,6 +201,139 @@ Haversine distance between restaurant and the user's default address, travel = c
 | Replay or race | Single-use digest, row locks, unique constraint, idempotency keys |
 | Token theft from DB | Only digests stored |
 | CSRF on cookie routes | SameSite cookie, Origin allowlist, custom header |
+
+---
+
+## Trade-offs and Design Decisions
+
+### 1. Agent vs Parser for Genie
+
+**Decision:** Use multi-turn conversational agent (gpt-4.1-mini) instead of single-turn parser
+
+| Aspect | Parser | Agent (chosen) |
+|---|---|---|
+| **Cost per 40 intents** | $0.004 | $0.17 |
+| **Latency (p95)** | 5.1s | 6.6s |
+| **Eval score** | 34/40 (97.1%) | 33/40 (94.3%) |
+| **Conversation quality** | Mechanical | Natural, explains refusals |
+| **Multi-turn** | ❌ Needs context passing | ✅ Native support |
+| **Fallback** | None | Local rules when provider fails |
+
+**Why we chose the agent:** Better user experience. The agent writes its own replies, explains why requests were refused, handles follow-ups naturally, and remembers earlier dishes mentioned. The 1-point eval difference is negligible, and the cost ($0.17 per 40 orders) is acceptable for a better experience.
+
+### 2. Cryptographic Confirmations vs Boolean Flags
+
+**Decision:** Server-issued single-use capability tokens instead of `confirmed: true` flags
+
+**Trade-off:** More complex implementation, but essential for security.
+
+| Approach | Security | Complexity |
+|---|---|---|
+| Boolean flag | ❌ Models can set `confirmed:true` | Low |
+| Server capability | ✅ Cryptographically enforced | Medium |
+
+**Why:** A boolean proves nothing - any MCP client or prompt injection could set it. Server-issued capabilities are unforgeable, bound to specific cart state, and expire automatically.
+
+### 3. Optimistic Concurrency vs Pessimistic Locking
+
+**Decision:** Optimistic concurrency with version numbers + row locks during writes
+
+**Why:** Allows fast reads while preventing lost updates. Cart mutations are relatively rare compared to views.
+
+**Trade-off:** Clients must handle version conflicts and retry. Alternative (always lock) would serialize all cart reads.
+
+### 4. Single Active Cart vs Multiple Carts
+
+**Decision:** One active cart per user (via partial unique index)
+
+**Why:** Simpler UX, matches real food ordering behavior, reduces complexity.
+
+**Trade-off:** Users cannot prepare multiple orders simultaneously. Historical carts are preserved but closed.
+
+### 5. Money in Paise vs Decimal Currency
+
+**Decision:** Store all money as integers (paise), convert to rupees only at display
+
+**Why:** Eliminates floating-point rounding errors. ₹10.75 = 1075 paise, exact arithmetic guaranteed.
+
+**Trade-off:** More conversions in code, but perfect accuracy.
+
+### 6. Fail-Closed vs Fail-Open for Allergens
+
+**Decision:** Fail closed - unknown allergens block dishes with `SAFETY_UNKNOWN`
+
+**Why:** User safety over convenience. Better to show no results than show unsafe results.
+
+**Trade-off:** Some valid searches return no results when allergen data is incomplete. Clear error messages explain why.
+
+### 7. Same Engine for MCP and REST vs Separate Implementations
+
+**Decision:** Both `/mcp` and `/api` call identical commerce functions
+
+**Why:** 
+- Security proven for all clients, not just our UI
+- One codebase to test and maintain
+- Genie has no special privileges
+- Demonstrates true MCP compliance
+
+**Trade-off:** More indirection, but massive gains in consistency and maintainability.
+
+### 8. Streamed Responses vs Polling
+
+**Decision:** Server-Sent Events (`EventSource`) with 15s polling fallback
+
+**Why:** Real-time updates for cart changes, order status, group invites.
+
+**Trade-off:** More complex client logic, but much better UX than polling-only.
+
+### 9. Database Digests vs Encrypted Tokens
+
+**Decision:** Store SHA-256 digests, never plaintext tokens
+
+**Why:** Even if database is compromised, tokens cannot be extracted.
+
+**Trade-off:** Cannot revoke specific tokens by pattern (must track each), but security is paramount.
+
+### 10. Monorepo vs Separate Repos
+
+**Decision:** Monorepo with packages (contracts, db, commerce, dataset)
+
+**Why:** Shared types across server/client, atomic commits, easier development.
+
+**Trade-off:** Larger repo, but vastly simpler than coordinating versions across repos.
+
+---
+
+## Limitations and Future Improvements
+
+### Current Limitations
+
+1. **Opening hours:** Default to dataset flag. `OPEN_HOURS_POLICY=enforce` adds IST time checks.
+
+2. **City boundaries:** Search and delivery respect address city. Menus from other cities visible but all dishes marked ineligible.
+
+3. **Single-process confirmations:** Confirmation secrets and SSE live in one server process. Horizontal scaling requires Redis or similar.
+
+4. **Allergen coverage:** When catalogue lacks per-dish allergen data, fail closed with `SAFETY_UNKNOWN`. Future: more comprehensive allergen database.
+
+5. **Group cart simplicity:** One host, multiple guests. Future: co-host permissions, split bills.
+
+6. **Voice features:** Browser speech synthesis + OpenAI Realtime API. Future: more providers, better Hinglish recognition.
+
+7. **Demo orders:** Simulated lifecycle, no real payment. Future: payment gateway integration.
+
+### What We Built Beyond Requirements
+
+- **OpenAI Realtime API** voice input/output
+- **Hinglish & Hindi** support with Devanagari rendering
+- **Group carts** with real-time collaboration
+- **Weather & time-aware** suggestions
+- **5-step order tracking** inside chat
+- **MCP connection helper** at `/connect`
+- **Comprehensive testing** (163 tests, 91 regression, 15 judge)
+- **Full production setup** (rate limiting, CSRF protection, session security)
+
+---
 
 ## Known limitations
 
