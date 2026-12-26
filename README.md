@@ -106,22 +106,19 @@ Create an account on the [live app](https://twiggy-genie-f7qw.onrender.com) with
 **Same 8 tools, same policy engine, same per-user isolation** - whether you order through Claude Desktop, Cursor, VS Code, MCP Inspector, or Twiggy's own conversational AI web agent. Every path goes through the same `/mcp` endpoint with the same security guarantees.
 
 ```mermaid
-flowchart LR
-    EXT["External MCP clients<br/>Cursor · Claude · Inspector"]
-    WEB["Twiggy web app<br/>React"]
-    GENIE["Genie agent<br/>OpenAI · Gemini · local rules"]
-    MCP["/mcp<br/>Streamable HTTP + bearer token"]
-    REST["/api REST<br/>session cookie"]
-    CORE["Commerce engine<br/>diet · allergens · budget · checkout"]
-    DB[("PostgreSQL")]
-
-    EXT --> MCP
-    WEB -->|chat| GENIE
-    GENIE -->|per-user token| MCP
-    WEB -->|storefront| REST
-    MCP --> CORE
-    REST --> CORE
-    CORE --> DB
+flowchart TD
+    EXT[External MCP client<br/>Claude / Cursor / Inspector] -->|Bearer token| MCP[/mcp Streamable HTTP<br/>apps/server/src/mcp.ts/]
+    WEB -->|Session and streamed chat| GENIE
+    GENIE -->|Tool-calling loop + fallback| MODEL[Gemini / OpenAI]
+    GENIE -->|State and revision lock| DB
+    GENIE[Genie controller + agent.ts] -->|MCP client, per-user token| MCP
+    WEB[Web app] -->|session cookie| REST[/api REST<br/>apps/server/src/app.ts/]
+    MCP --> COM[Commerce engine<br/>packages/commerce]
+    REST --> COM
+    COM --> POL[Policy: diet, allergens, budget, hours]
+    COM --> DB[(PostgreSQL<br/>packages/db)]
+    SIM[Order simulator worker] --> COM
+    DS[Official dataset] --> AD[Adapter + validation<br/>packages/dataset] --> DB
 ```
 
 **Why this matters:** Genie doesn't have special privileges. It orders food the same way any external AI assistant does - through the MCP protocol with token-based authentication. The storefront's manual checkout buttons call the same commerce functions over REST. This architecture proves the security model works for any client, not just our own UI.
